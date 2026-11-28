@@ -7,17 +7,14 @@ layout(location = 2) in vec3 vertexNormal;
 out vec2 uv;
 out vec3 worldPosition;
 out vec3 worldNormal;
-out vec4 FragPosLightSpace;
 
 uniform mat4 MVP;
 uniform mat4 Model;
-uniform mat4 lightSpaceMatrix;
 
 void main() {
-    gl_Position = MVP * vec4(vertexPosition, 1);
+    gl_Position = MVP * vec4(vertexPosition, 1.0);
 
     uv = vertexUV;
     worldPosition = vec3(Model * vec4(vertexPosition, 1.0));
-    worldNormal = mat3(transpose(inverse(Model))) * vertexNormal;
-    FragPosLightSpace = lightSpaceMatrix * Model * vec4(vertexPosition, 1.0);
+    worldNormal = normalize(mat3(transpose(inverse(Model))) * vertexNormal);
 }
