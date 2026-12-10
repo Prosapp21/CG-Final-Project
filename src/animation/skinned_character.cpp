@@ -1,95 +1,170 @@
-#include <glad/gl.h>
-#include <GLFW/glfw3.h>
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
-#include <glm/gtx/string_cast.hpp>
-
 // GLTF model loader
 #define TINYGLTF_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include <tiny_gltf.h>
+// #define STB_IMAGE_WRITE_IMPLEMENTATION // Already defined in src/graphics/gbuffer.cpp
+#include "animation/skinned_character.h"
 
-#include <render/shader.h>
-
-#include <vector>
-#include <iostream>
 #include <iomanip>
 #define _USE_MATH_DEFINES
 #include <math.h>
 
-#define BUFFER_OFFSET(i) ((char *)NULL + (i))
+// ============================================================================
+// Skeleton (Copied from lab4_skeleton.cpp)
+// ============================================================================
 
-static GLFWwindow *window;
-static int windowWidth = 1024;
-static int windowHeight = 768;
+	void Skeleton::initialize() {
+		createSphereMesh(1.0f, 8, 8);
 
-static void key_callback(GLFWwindow *window, int key, int scancode, int action, int mode);
+        programID = LoadShadersFromString(vertexShader, fragmentShader);
+		if (programID == 0)
+		{
+			std::cerr << "Failed to load shaders." << std::endl;
+		}
 
-// Camera
-static glm::vec3 eye_center(0.0f, 100.0f, 500.0f);
-static glm::vec3 lookat(0.0f, 0.0f, 0.0f);
-static glm::vec3 up(0.0f, 1.0f, 0.0f);
-static float FoV = 45.0f;
-static float zNear = 100.0f;
-static float zFar = 1500.0f;
+		mvpMatrixID = glGetUniformLocation(programID, "MVP");
+	}
 
-// Lighting  
-static glm::vec3 lightIntensity(5e6f, 5e6f, 5e6f);
-static glm::vec3 lightPosition(-275.0f, 500.0f, 800.0f);
+	void Skeleton::createSphereMesh(float radius, int sectorCount, int stackCount) {
+		std::vector<GLfloat> vertices;
+		std::vector<GLuint> indices;
+		
+		float x, y, z, xy;                            // vertex position
+		float sectorStep = 2 * M_PI / sectorCount;
+		float stackStep = M_PI / stackCount;
+		float sectorAngle, stackAngle;
 
-// Animation 
-static bool playAnimation = true;
-static float playbackSpeed = 2.0f;
+		for (int i = 0; i <= stackCount; ++i) {
+			stackAngle = M_PI / 2 - i * stackStep;    // from pi/2 to -pi/2
+			xy = radius * cosf(stackAngle);           // r * cos(u)
+			z = radius * sinf(stackAngle);            // r * sin(u)
 
-struct MyBot {
-	// Shader variable IDs
-	GLuint mvpMatrixID;
-	GLuint jointMatricesID;
-	GLuint lightPositionID;
-	GLuint lightIntensityID;
-	GLuint programID;
+			for (int j = 0; j <= sectorCount; ++j) {
+				sectorAngle = j * sectorStep;         // from 0 to 2pi
+				x = xy * cosf(sectorAngle);           // x = r * cos(u) * cos(v)
+				y = xy * sinf(sectorAngle);           // y = r * cos(u) * sin(v)
 
-	tinygltf::Model model;
+				vertices.push_back(x);
+				vertices.push_back(y);
+				vertices.push_back(z);
+			}
+		}
 
-	// Each VAO corresponds to each mesh primitive in the GLTF model
-	struct PrimitiveObject {
-		GLuint vao;
-		std::map<int, GLuint> vbos;
-	};
-	std::vector<PrimitiveObject> primitiveObjects;
+		for (int i = 0; i < stackCount; ++i) {
+			int k1 = i * (sectorCount + 1);
+			int k2 = k1 + sectorCount + 1;
 
-	// Skinning 
-	struct SkinObject {
-		// Transforms the geometry into the space of the respective joint
-		std::vector<glm::mat4> inverseBindMatrices;  
+			for (int j = 0; j < sectorCount; ++j, ++k1, ++k2) {
+				if (i != 0) {
+					indices.push_back(k1);
+					indices.push_back(k2);
+					indices.push_back(k1 + 1);
+				}
 
-		// Transforms the geometry following the movement of the joints
-		std::vector<glm::mat4> globalJointTransforms;
+				if (i != (stackCount - 1)) {
+					indices.push_back(k1 + 1);
+					indices.push_back(k2);
+					indices.push_back(k2 + 1);
+				}
+			}
+		}
 
-		// Combined transforms
-		std::vector<glm::mat4> jointMatrices;
-	};
-	std::vector<SkinObject> skinObjects;
+		sphereIndexCount = indices.size();
 
-	// Animation 
-	struct SamplerObject {
-		std::vector<float> input;
-		std::vector<glm::vec4> output;
-		int interpolation;
-	};
-	struct ChannelObject {
-		int sampler;
-		std::string targetPath;
-		int targetNode;
-	}; 
-	struct AnimationObject {
-		std::vector<SamplerObject> samplers;	// Animation data
-	};
-	std::vector<AnimationObject> animationObjects;
+		glGenVertexArrays(1, &sphereVAO);
+		glGenBuffers(1, &sphereVBO);
+		glGenBuffers(1, &sphereEBO);
 
-	glm::mat4 getNodeTransform(const tinygltf::Node& node) {
+		glBindVertexArray(sphereVAO);
+
+		glBindBuffer(GL_ARRAY_BUFFER, sphereVBO);
+		glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GLfloat), vertices.data(), GL_STATIC_DRAW);
+
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sphereEBO);
+		glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), (GLvoid*)0);
+		glEnableVertexAttribArray(0);
+
+		glBindVertexArray(0);
+	}
+
+	void Skeleton::renderSphere(const glm::vec3& position, float radius, const glm::mat4& viewProjMatrix) {
+		glm::mat4 modelMatrix = glm::mat4(1.0f); 
+        modelMatrix = glm::translate(modelMatrix, position);
+        modelMatrix = glm::scale(modelMatrix, glm::vec3(radius));
+
+        glm::mat4 mvp = viewProjMatrix * modelMatrix;
+
+		glUseProgram(programID);
+		glUniformMatrix4fv(mvpMatrixID, 1, GL_FALSE, &mvp[0][0]);
+
+		glBindVertexArray(sphereVAO);
+		glDrawElements(GL_TRIANGLES, sphereIndexCount, GL_UNSIGNED_INT, 0);
+		glBindVertexArray(0);
+	}
+
+	void Skeleton::renderLine(const glm::vec3& start, const glm::vec3& end, const glm::mat4& viewProjMatrix) {
+		glUniformMatrix4fv(mvpMatrixID, 1, GL_FALSE, &viewProjMatrix[0][0]);
+
+		GLfloat vertices[] = { start.x, start.y, start.z, end.x, end.y, end.z };
+		GLuint VBO, VAO;
+		glGenVertexArrays(1, &VAO);
+		glGenBuffers(1, &VBO);
+
+		glBindVertexArray(VAO);
+		glBindBuffer(GL_ARRAY_BUFFER, VBO);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), (GLvoid*)0);
+		glEnableVertexAttribArray(0);
+
+		glUseProgram(programID);
+		glBindVertexArray(VAO);
+		glDrawArrays(GL_LINES, 0, 2);
+
+		glBindVertexArray(0);
+		glDeleteBuffers(1, &VBO);
+		glDeleteVertexArrays(1, &VAO);
+	}
+
+	void Skeleton::renderSkeleton(const tinygltf::Model& model, 
+        const tinygltf::Skin &skin, 
+        const std::vector<glm::mat4> &globalTransforms,
+        const glm::mat4& viewProjMatrix) 
+    {
+        if (skin.joints.size() <= 0) return;
+
+		for (size_t j = 0; j < skin.joints.size(); ++j) {
+            int nodeIndex = skin.joints[j];
+            const tinygltf::Node &node = model.nodes[nodeIndex];
+			if (node.translation.size() >= 0) {
+                glm::vec3 jointPosition = 
+                    glm::vec3(globalTransforms[nodeIndex][3]);
+				renderSphere(jointPosition, 2.0f, viewProjMatrix);
+
+				for (const int childIndex : node.children) {
+					const auto& childNode = model.nodes[childIndex];
+					(void)childNode;
+					glm::vec3 childPosition = 
+                        glm::vec3(globalTransforms[childIndex][3]);
+					renderLine(jointPosition, childPosition, viewProjMatrix);
+				}
+			}
+		}
+	}
+
+	void Skeleton::cleanup() {
+		glDeleteBuffers(1, &sphereVBO);
+		glDeleteBuffers(1, &sphereEBO);
+		glDeleteVertexArrays(1, &sphereVAO);
+		glDeleteProgram(programID);
+	}
+
+// ============================================================================
+// MyBot (Adapted from lab4_character.cpp for skinned_gbuffer.vert & gbuffer.frag)
+// ============================================================================
+
+	glm::mat4 MyBot::getNodeTransform(const tinygltf::Node& node) {
 		glm::mat4 transform(1.0f); 
 
 		if (node.matrix.size() == 16) {
@@ -109,7 +184,7 @@ struct MyBot {
 		return transform;
 	}
 
-	void computeLocalNodeTransform(const tinygltf::Model& model, 
+	void MyBot::computeLocalNodeTransform(const tinygltf::Model& model, 
 		int nodeIndex, 
 		std::vector<glm::mat4> &localTransforms)
 	{
@@ -124,7 +199,7 @@ struct MyBot {
 		}
 	}
 
-	void computeGlobalNodeTransform(const tinygltf::Model& model, 
+	void MyBot::computeGlobalNodeTransform(const tinygltf::Model& model, 
 		const std::vector<glm::mat4> &localTransforms,
 		int nodeIndex, const glm::mat4& parentTransform, 
 		std::vector<glm::mat4> &globalTransforms)
@@ -140,7 +215,7 @@ struct MyBot {
 		}
 	}
 
-	std::vector<SkinObject> prepareSkinning(const tinygltf::Model &model) {
+	std::vector<MyBot::SkinObject> MyBot::prepareSkinning(const tinygltf::Model &model) {
 		std::vector<SkinObject> skinObjects;
 
 		// In our Blender exporter, the default number of joints that may influence a vertex is set to 4, just for convenient implementation in shaders.
@@ -195,7 +270,7 @@ struct MyBot {
 		return skinObjects;
 	}
 
-	int findKeyframeIndex(const std::vector<float>& times, float animationTime) 
+	int MyBot::findKeyframeIndex(const std::vector<float>& times, float animationTime) 
 	{
 		int left = 0;
 		int right = times.size() - 1;
@@ -218,7 +293,7 @@ struct MyBot {
 		return times.size() - 2;
 	}
 
-	std::vector<AnimationObject> prepareAnimation(const tinygltf::Model &model) 
+	std::vector<MyBot::AnimationObject> MyBot::prepareAnimation(const tinygltf::Model &model) 
 	{
 		std::vector<AnimationObject> animationObjects;
 		for (const auto &anim : model.animations) {
@@ -239,6 +314,7 @@ struct MyBot {
 
 				const unsigned char *inputPtr = &inputBuffer.data[inputBufferView.byteOffset + inputAccessor.byteOffset];
 				const float *inputBuf = reinterpret_cast<const float*>(inputPtr);
+				(void)inputBuf;
 
 				// Read input (time) values
 				int stride = inputAccessor.ByteStride(inputBufferView);
@@ -254,8 +330,10 @@ struct MyBot {
 
 				const unsigned char *outputPtr = &outputBuffer.data[outputBufferView.byteOffset + outputAccessor.byteOffset];
 				const float *outputBuf = reinterpret_cast<const float*>(outputPtr);
+				(void)outputBuf;
 
 				int outputStride = outputAccessor.ByteStride(outputBufferView);
+				(void)outputStride;
 				
 				// Output values
 				samplerObject.output.resize(outputAccessor.count);
@@ -280,7 +358,7 @@ struct MyBot {
 		return animationObjects;
 	}
 
-	void updateAnimation(
+	void MyBot::updateAnimation(
 		const tinygltf::Model &model, 
 		const tinygltf::Animation &anim, 
 		const AnimationObject &animationObject, 
@@ -341,7 +419,7 @@ struct MyBot {
 		}
 	}
 
-	void updateSkinning(const std::vector<glm::mat4> &nodeTransforms) {
+	void MyBot::updateSkinning(const std::vector<glm::mat4> &nodeTransforms) {
 
 		// -------------------------------------------------
 		// TODO: Recompute joint matrices 
@@ -359,7 +437,7 @@ struct MyBot {
 		}
 	}
 
-	void update(float time) {
+	void MyBot::update(float time) {
 
 		// -------------------------------------------------
 		// TODO: your code here 
@@ -374,12 +452,19 @@ struct MyBot {
 		}
 	}
 
-	bool loadModel(tinygltf::Model &model, const char *filename) {
+	bool MyBot::loadModel(tinygltf::Model &model, const char *filename) {
 		tinygltf::TinyGLTF loader;
 		std::string err;
 		std::string warn;
 
-		bool res = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
+		std::string pathStr(filename);
+		bool res = false;
+		if (pathStr.size() >= 4 && pathStr.substr(pathStr.size() - 4) == ".glb") {
+			res = loader.LoadBinaryFromFile(&model, &err, &warn, filename);
+		} else {
+			res = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
+		}
+
 		if (!warn.empty()) {
 			std::cout << "WARN: " << warn << std::endl;
 		}
@@ -396,9 +481,13 @@ struct MyBot {
 		return res;
 	}
 
-	void initialize() {
+	void MyBot::initialize(const char *filename, GLuint gBufferSkinnedProgramID, glm::vec3 startPos, glm::vec3 modelScale) {
+		position = startPos;
+		scale = modelScale;
+		programID = gBufferSkinnedProgramID;
+
 		// Modify your path if needed
-		if (!loadModel(model, "../lab4/model/bot/bot.gltf")) {
+		if (!loadModel(model, filename)) {
 			return;
 		}
 
@@ -411,21 +500,57 @@ struct MyBot {
 		// Prepare animation data 
 		animationObjects = prepareAnimation(model);
 
-		// Create and compile our GLSL program from the shaders
-		programID = LoadShadersFromFile("../lab4/shader/bot.vert", "../lab4/shader/bot.frag");
-		if (programID == 0)
-		{
-			std::cerr << "Failed to load shaders." << std::endl;
+		// Auto-detect right hand joint in skeleton for attaching the candelabra
+		if (!model.skins.empty()) {
+			const tinygltf::Skin &skin = model.skins[0];
+			for (size_t j = 0; j < skin.joints.size(); ++j) {
+				const std::string &jointName = model.nodes[skin.joints[j]].name;
+				if (jointName.find("RightHand") != std::string::npos ||
+					jointName.find("Hand_R") != std::string::npos ||
+					jointName.find("hand_r") != std::string::npos) {
+					handJointIndex = (int)j;
+					break;
+				}
+			}
+			// Fallback to mid-skeleton upper-limb joint if unnamed
+			if (handJointIndex < 0 && !skin.joints.empty()) {
+				handJointIndex = (int)(skin.joints.size() / 2);
+			}
 		}
 
-		// Get a handle for GLSL variables
+		// Load embedded/referenced baseColor texture if present in the glTF
+		if (!model.images.empty() && model.images[0].width > 0 && model.images[0].height > 0) {
+			const tinygltf::Image &img = model.images[0];
+			GLenum format = (img.component == 4) ? GL_RGBA : GL_RGB;
+
+			glGenTextures(1, &textureID);
+			glBindTexture(GL_TEXTURE_2D, textureID);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexImage2D(GL_TEXTURE_2D, 0, format, img.width, img.height, 0, format, GL_UNSIGNED_BYTE, img.image.data());
+			glGenerateMipmap(GL_TEXTURE_2D);
+
+			useTexture = true;
+			baseColor = glm::vec3(1.0f);
+		}
+
+		// Get a handle for GLSL variables (skinned_gbuffer.vert + gbuffer.frag)
 		mvpMatrixID = glGetUniformLocation(programID, "MVP");
+		modelMatrixID = glGetUniformLocation(programID, "Model");
 		jointMatricesID = glGetUniformLocation(programID, "jointMatrices");
-		lightPositionID = glGetUniformLocation(programID, "lightPosition");
-		lightIntensityID = glGetUniformLocation(programID, "lightIntensity");
+		useTextureID = glGetUniformLocation(programID, "useTexture");
+		baseColorID = glGetUniformLocation(programID, "baseColor");
+		emissiveColorID = glGetUniformLocation(programID, "emissiveColor");
+		materialReflectivityID = glGetUniformLocation(programID, "materialReflectivity");
+		textureSamplerID = glGetUniformLocation(programID, "textureSampler");
+
+		skeleton.initialize();
 	}
 
-	void bindMesh(std::vector<PrimitiveObject> &primitiveObjects,
+	void MyBot::bindMesh(std::vector<PrimitiveObject> &primitiveObjects,
 				tinygltf::Model &model, tinygltf::Mesh &mesh) {
 
 		std::map<int, GLuint> vbos;
@@ -500,7 +625,7 @@ struct MyBot {
 		}
 	}
 
-	void bindModelNodes(std::vector<PrimitiveObject> &primitiveObjects, 
+	void MyBot::bindModelNodes(std::vector<PrimitiveObject> &primitiveObjects, 
 						tinygltf::Model &model,
 						tinygltf::Node &node) {
 		// Bind buffers for the current mesh at the node
@@ -515,7 +640,7 @@ struct MyBot {
 		}
 	}
 
-	std::vector<PrimitiveObject> bindModel(tinygltf::Model &model) {
+	std::vector<MyBot::PrimitiveObject> MyBot::bindModel(tinygltf::Model &model) {
 		std::vector<PrimitiveObject> primitiveObjects;
 
 		const tinygltf::Scene &scene = model.scenes[model.defaultScene];
@@ -527,7 +652,7 @@ struct MyBot {
 		return primitiveObjects;
 	}
 
-	void drawMesh(const std::vector<PrimitiveObject> &primitiveObjects,
+	void MyBot::drawMesh(const std::vector<PrimitiveObject> &primitiveObjects,
 				tinygltf::Model &model, tinygltf::Mesh &mesh) {
 		
 		for (size_t i = 0; i < mesh.primitives.size(); ++i) 
@@ -550,7 +675,7 @@ struct MyBot {
 		}
 	}
 
-	void drawModelNodes(const std::vector<PrimitiveObject>& primitiveObjects,
+	void MyBot::drawModelNodes(const std::vector<PrimitiveObject>& primitiveObjects,
 						tinygltf::Model &model, tinygltf::Node &node) {
 		// Draw the mesh at the node, and recursively do so for children nodes
 		if ((node.mesh >= 0) && (node.mesh < model.meshes.size())) {
@@ -560,7 +685,7 @@ struct MyBot {
 			drawModelNodes(primitiveObjects, model, model.nodes[node.children[i]]);
 		}
 	}
-	void drawModel(const std::vector<PrimitiveObject>& primitiveObjects,
+	void MyBot::drawModel(const std::vector<PrimitiveObject>& primitiveObjects,
 				tinygltf::Model &model) {
 		// Draw all nodes
 		const tinygltf::Scene &scene = model.scenes[model.defaultScene];
@@ -569,12 +694,39 @@ struct MyBot {
 		}
 	}
 
-	void render(glm::mat4 cameraMatrix) {
+	glm::mat4 MyBot::getModelMatrix() const {
+		glm::mat4 modelMatrix = glm::mat4(1.0f);
+		modelMatrix = glm::translate(modelMatrix, position);
+		modelMatrix = glm::rotate(modelMatrix, glm::radians(rotationY), glm::vec3(0.0f, 1.0f, 0.0f));
+		modelMatrix = glm::scale(modelMatrix, scale);
+		return modelMatrix;
+	}
+
+	glm::mat4 MyBot::getHandWorldTransform() const {
+		glm::mat4 worldMat = getModelMatrix();
+		if (!skinObjects.empty() && handJointIndex >= 0 && handJointIndex < (int)skinObjects[0].globalJointTransforms.size()) {
+			worldMat = worldMat * skinObjects[0].globalJointTransforms[handJointIndex];
+		}
+		return worldMat;
+	}
+
+	glm::vec3 MyBot::getHandWorldPosition() const {
+		glm::mat4 handMat = getHandWorldTransform();
+		return glm::vec3(handMat[3]);
+	}
+
+	void MyBot::render(glm::mat4 cameraMatrix) {
+		if (primitiveObjects.empty() || skinObjects.empty()) {
+			return;
+		}
+
 		glUseProgram(programID);
 		
-		// Set camera
-		glm::mat4 mvp = cameraMatrix;
+		// Set camera & world model transform
+		glm::mat4 modelMatrix = getModelMatrix();
+		glm::mat4 mvp = cameraMatrix * modelMatrix;
 		glUniformMatrix4fv(mvpMatrixID, 1, GL_FALSE, &mvp[0][0]);
+		glUniformMatrix4fv(modelMatrixID, 1, GL_FALSE, &modelMatrix[0][0]);
 
 		// -----------------------------------------------------------------
 		// TODO: Set animation data for linear blend skinning in shader
@@ -584,146 +736,39 @@ struct MyBot {
 
 		// -----------------------------------------------------------------
 
-		// Set light data 
-		glUniform3fv(lightPositionID, 1, &lightPosition[0]);
-		glUniform3fv(lightIntensityID, 1, &lightIntensity[0]);
+		// Set G-Buffer material uniforms
+		glUniform1i(useTextureID, useTexture ? 1 : 0);
+		glUniform3fv(baseColorID, 1, &baseColor[0]);
+		glm::vec3 zeroEmissive(0.0f);
+		glUniform3fv(emissiveColorID, 1, &zeroEmissive[0]);
+		glUniform1f(materialReflectivityID, 0.0f);
+
+		if (useTexture && textureID != 0) {
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, textureID);
+			glUniform1i(textureSamplerID, 0);
+		}
 
 		// Draw the GLTF model
 		drawModel(primitiveObjects, model);
-	}
 
-	void cleanup() {
-		glDeleteProgram(programID);
-	}
-}; 
-
-int main(void)
-{
-	// Initialise GLFW
-	if (!glfwInit())
-	{
-		std::cerr << "Failed to initialize GLFW." << std::endl;
-		return -1;
-	}
-
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // For MacOS
-	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-
-	// Open a window and create its OpenGL context
-	window = glfwCreateWindow(windowWidth, windowHeight, "Lab 4", NULL, NULL);
-	if (window == NULL)
-	{
-		std::cerr << "Failed to open a GLFW window." << std::endl;
-		glfwTerminate();
-		return -1;
-	}
-	glfwMakeContextCurrent(window);
-
-	// Ensure we can capture the escape key being pressed below
-	glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
-	glfwSetKeyCallback(window, key_callback);
-
-	// Load OpenGL functions, gladLoadGL returns the loaded version, 0 on error.
-	int version = gladLoadGL(glfwGetProcAddress);
-	if (version == 0)
-	{
-		std::cerr << "Failed to initialize OpenGL context." << std::endl;
-		return -1;
-	}
-
-	// Background
-	glClearColor(0.2f, 0.2f, 0.25f, 0.0f);
-
-	glEnable(GL_DEPTH_TEST);
-	glEnable(GL_CULL_FACE);
-
-	// Our 3D character
-	MyBot bot;
-	bot.initialize();
-
-	// Camera setup
-    glm::mat4 viewMatrix, projectionMatrix;
-	projectionMatrix = glm::perspective(glm::radians(FoV), (float)windowWidth / windowHeight, zNear, zFar);
-
-	// Time and frame rate tracking
-	static double lastTime = glfwGetTime();
-	float time = 0.0f;			// Animation time 
-	float fTime = 0.0f;			// Time for measuring fps
-	unsigned long frames = 0;
-
-	// Main loop
-	do
-	{
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-		// Update states for animation
-        double currentTime = glfwGetTime();
-        float deltaTime = float(currentTime - lastTime);
-		lastTime = currentTime;
-
-		if (playAnimation) {
-			time += deltaTime * playbackSpeed;
-			bot.update(time);
-		}
-
-		// Rendering
-		viewMatrix = glm::lookAt(eye_center, lookat, up);
-		glm::mat4 vp = projectionMatrix * viewMatrix;
-		bot.render(vp);
-
-		// FPS tracking 
-		// Count number of frames over a few seconds and take average
-		frames++;
-		fTime += deltaTime;
-		if (fTime > 2.0f) {		
-			float fps = frames / fTime;
-			frames = 0;
-			fTime = 0;
-			
-			std::stringstream stream;
-			stream << std::fixed << std::setprecision(2) << "Lab 4 | Frames per second (FPS): " << fps;
-			glfwSetWindowTitle(window, stream.str().c_str());
-		}
-
-		// Swap buffers
-		glfwSwapBuffers(window);
-		glfwPollEvents();
-
-	} // Check if the ESC key was pressed or the window was closed
-	while (!glfwWindowShouldClose(window));
-
-	// Clean up
-	bot.cleanup();
-
-	// Close OpenGL window and terminate GLFW
-	glfwTerminate();
-
-	return 0;
-}
-
-static void key_callback(GLFWwindow *window, int key, int scancode, int action, int mode)
-{
-	if (key == GLFW_KEY_UP && action == GLFW_PRESS)
-	{
-		playbackSpeed += 1.0f;
-		if (playbackSpeed > 10.0f) 
-			playbackSpeed = 10.0f;
-	}
-
-	if (key == GLFW_KEY_DOWN && action == GLFW_PRESS)
-	{
-		playbackSpeed -= 1.0f;
-		if (playbackSpeed < 1.0f) {
-			playbackSpeed = 1.0f;
+		// Optional debug skeleton overlay (from lab4_skeleton.cpp)
+		if (showSkeleton && !model.skins.empty()) {
+			const tinygltf::Skin &skin = model.skins[0];
+			std::vector<glm::mat4> nodeGlobalTransforms(model.nodes.size(), glm::mat4(1.0f));
+			for (size_t j = 0; j < skin.joints.size(); ++j) {
+				nodeGlobalTransforms[skin.joints[j]] = skinObjects[0].globalJointTransforms[j];
+			}
+			skeleton.renderSkeleton(model, skin, nodeGlobalTransforms, mvp);
 		}
 	}
 
-	if (key == GLFW_KEY_SPACE && action == GLFW_PRESS) {
-		playAnimation = !playAnimation;
+	void MyBot::cleanup() {
+		for (size_t i = 0; i < primitiveObjects.size(); ++i) {
+			glDeleteVertexArrays(1, &primitiveObjects[i].vao);
+		}
+		if (textureID != 0) {
+			glDeleteTextures(1, &textureID);
+		}
+		skeleton.cleanup();
 	}
-
-	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
-		glfwSetWindowShouldClose(window, GL_TRUE);
-}
