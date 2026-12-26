@@ -1,7 +1,3 @@
-// GLTF model loader
-#define TINYGLTF_IMPLEMENTATION
-#define STB_IMAGE_IMPLEMENTATION
-// #define STB_IMAGE_WRITE_IMPLEMENTATION // Already defined in src/graphics/gbuffer.cpp
 #include "animation/skinned_character.h"
 
 #include <iomanip>
