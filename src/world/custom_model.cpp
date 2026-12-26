@@ -299,12 +299,14 @@ namespace {
     }
 
     glm::mat4 CustomModel::computeHandAttachedMatrix(const glm::mat4 &handWorldTransform) const {
-        // Extract hand world position and yaw so the lantern hangs upright from the hand ring
+        // Use only the position of the hand, so the lantern hangs upright however the hand is turned
         glm::vec3 handPos = glm::vec3(handWorldTransform[3]);
-        glm::mat4 modelMatrix = glm::translate(glm::mat4(1.0f), handPos + handOffset);
+        glm::mat4 modelMatrix = glm::translate(glm::mat4(1.0f), handPos);
         modelMatrix = glm::rotate(modelMatrix, glm::radians(handRotationDeg.y), glm::vec3(0.0f, 1.0f, 0.0f));
         modelMatrix = glm::rotate(modelMatrix, glm::radians(handRotationDeg.x), glm::vec3(1.0f, 0.0f, 0.0f));
         modelMatrix = glm::rotate(modelMatrix, glm::radians(handRotationDeg.z), glm::vec3(0.0f, 0.0f, 1.0f));
+        // The offset comes after the rotations, so the lantern turns around the ring in the hand
+        modelMatrix = glm::translate(modelMatrix, handOffset);
         modelMatrix = glm::scale(modelMatrix, scale);
         return modelMatrix;
     }

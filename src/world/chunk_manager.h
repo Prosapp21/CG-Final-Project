@@ -254,6 +254,7 @@ struct ChunkManager {
     float hashChance(int x, int z, int seed) const;
     std::vector<WorldObject> generateChunk(int cx, int cz);
     void update(glm::vec3 playerPos);
+    glm::vec3 resolveCollisions(glm::vec3 position, float radius) const;
     void render(glm::mat4 vp, glm::vec3 eye_center);
     void cleanup();
 };

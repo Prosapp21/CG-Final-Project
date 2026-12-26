@@ -809,6 +809,29 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         }
     }
 
+    // Pushes a position out of tree trunks and rocks, treating each of them as a circle on the ground
+    glm::vec3 ChunkManager::resolveCollisions(glm::vec3 position, float radius) const {
+        for (std::map<std::pair<int, int>, std::vector<WorldObject>>::const_iterator it = activeChunks.begin();
+             it != activeChunks.end(); ++it) {
+            const std::vector<WorldObject>& objects = it->second;
+            for (size_t i = 0; i < objects.size(); ++i) {
+                const WorldObject& obj = objects[i];
+                bool isTrunk = obj.type == 1;
+                bool isRock = obj.type == 0 && obj.position.y > 0.0f; // the ground and ice boxes are below 0
+                if (!isTrunk && !isRock) continue;
+
+                glm::vec2 away(position.x - obj.position.x, position.z - obj.position.z);
+                float distance = glm::length(away);
+                float minDistance = glm::max(obj.scale.x, obj.scale.z) + radius;
+                if (distance < minDistance && distance > 0.0001f) {
+                    position.x = obj.position.x + away.x / distance * minDistance;
+                    position.z = obj.position.z + away.y / distance * minDistance;
+                }
+            }
+        }
+        return position;
+    }
+
     void ChunkManager::render(glm::mat4 vp, glm::vec3 eye_center) {
         skybox.position = eye_center;
         skybox.render(vp);

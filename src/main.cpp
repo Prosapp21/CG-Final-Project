@@ -1,254 +1,351 @@
-// Snowy forest: first-person walk with a hand-held lantern.
+// Tracing the Unbounded World
+// A character carries a lantern through an endless snowy forest at night.
 //
-// Controls: WASD / arrows = walk, Shift = run, mouse = look, Esc = quit
+// W / S          walk forwards / backwards
+// A / D          turn left / right
+// Shift          run
+// Arrow keys     move the camera around the character (or drag with the left mouse button)
+// Mouse wheel    move the camera closer or further away
+// R              put the camera back behind the character
+// Space          pause the character
+// Esc            quit
 
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+#include <render/shader.h>
 
 #include "graphics/gbuffer.h"
-#include "render/shader.h"
+#include "animation/skinned_character.h"
 #include "world/chunk_manager.h"
 #include "world/custom_model.h"
 
-#include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <iomanip>
+#include <sstream>
+#define _USE_MATH_DEFINES
+#include <math.h>
 
-namespace {
-    // The program starts in the build folder. The labs open files with "../"; here we
-    // step up until the assets folder is visible, so every path can start at the project folder.
-    bool enterProjectFolder() {
-        for (int i = 0; i < 4; ++i) {
-            if (std::filesystem::exists("assets/models")) return true;
-            std::filesystem::current_path("..");
-        }
-        return false;
-    }
+static GLFWwindow *window;
+static int windowWidth = 1024;
+static int windowHeight = 768;
 
-    const float EYE_HEIGHT = 1.7f;
-    const float WALK_SPEED = 4.0f;
-    const float RUN_SPEED = 10.0f;
-    const float PLAYER_RADIUS = 0.4f;
-    const float MOUSE_SENSITIVITY = 0.1f;
+static void key_callback(GLFWwindow *window, int key, int scancode, int action, int mode);
+static void cursor_callback(GLFWwindow *window, double xpos, double ypos);
+static void scroll_callback(GLFWwindow *window, double xoffset, double yoffset);
 
-    const glm::vec3 LANTERN_COLOR(4.0f, 2.4f, 1.1f);
-    const glm::vec3 MOONLIGHT(0.035f, 0.05f, 0.09f);
+// Camera
+static glm::vec3 eye_center;
+static glm::vec3 lookat;
+static glm::vec3 up(0.0f, 1.0f, 0.0f);
+static float FoV = 45.0f;
+static float zNear = 0.1f;
+static float zFar = 1000.0f;
 
-    struct Player {
-        glm::vec3 feet = glm::vec3(0.0f);
-        float yaw = -90.0f;   // degrees, -90 looks along -Z
-        float pitch = -5.0f;
+// View control variables: the camera circles around the character
+static float viewAzimuth = 0.0f;	// 0 = behind the character
+static float viewPolar = 0.2f;		// how far the camera looks down from above
+static float viewDistance = 5.0f;
 
-        glm::vec3 eye() const { return feet + glm::vec3(0.0f, EYE_HEIGHT, 0.0f); }
+// Lighting
+static glm::vec3 candleIntensity(5.0f, 2.8f, 1.2f);
+static glm::vec3 candleLightPos;
 
-        glm::vec3 lookDirection() const {
-            float y = glm::radians(yaw), p = glm::radians(pitch);
-            return glm::vec3(std::cos(y) * std::cos(p), std::sin(p), std::sin(y) * std::cos(p));
-        }
-    };
+// Animation
+static bool playAnimation = true;
+static float walkingSpeed = 4.5f;	// playback speed of the clip
+static float runningSpeed = 7.0f;
+static float turningSpeed = 100.0f;	// degrees per second
+static float clipSpeed = 0.4f;		// metres the character covers in one second of the clip
 
-    Player player;
-    bool hasLastMouse = false;
-    double lastMouseX = 0.0, lastMouseY = 0.0;
-
-    void onMouseMove(GLFWwindow*, double x, double y) {
-        if (hasLastMouse) {
-            player.yaw += (float)(x - lastMouseX) * MOUSE_SENSITIVITY;
-            player.pitch -= (float)(y - lastMouseY) * MOUSE_SENSITIVITY;
-            player.pitch = std::max(-89.0f, std::min(89.0f, player.pitch));
-        }
-        hasLastMouse = true;
-        lastMouseX = x;
-        lastMouseY = y;
-    }
-
-    void onKey(GLFWwindow* window, int key, int, int action, int) {
-        if (action != GLFW_PRESS) return;
-        if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GL_TRUE);
-    }
-
-    bool isDown(GLFWwindow* window, int key, int alternative) {
-        return glfwGetKey(window, key) == GLFW_PRESS || glfwGetKey(window, alternative) == GLFW_PRESS;
-    }
-
-    // Pushes the player out of tree trunks and rocks, treating each as a circle on the ground
-    void resolveCollisions(const ChunkManager &world) {
-        for (const auto &chunk : world.activeChunks) {
-            for (const WorldObject &obj : chunk.second) {
-                bool isTrunk = obj.type == 1;
-                bool isRock = obj.type == 0 && obj.position.y > 0.0f; // ground and ice tiles sit below 0
-                if (!isTrunk && !isRock) continue;
-
-                float minDist = std::max(obj.scale.x, obj.scale.z) + PLAYER_RADIUS;
-                glm::vec2 away(player.feet.x - obj.position.x, player.feet.z - obj.position.z);
-                float dist = glm::length(away);
-                if (dist < minDist && dist > 0.0001f) {
-                    away *= minDist / dist;
-                    player.feet.x = obj.position.x + away.x;
-                    player.feet.z = obj.position.z + away.y;
-                }
-            }
-        }
-    }
-
-    void walk(GLFWwindow* window, const ChunkManager &world, float dt) {
-        float yaw = glm::radians(player.yaw);
-        glm::vec3 forward(std::cos(yaw), 0.0f, std::sin(yaw));
-        glm::vec3 right(-forward.z, 0.0f, forward.x);
-
-        glm::vec3 move(0.0f);
-        if (isDown(window, GLFW_KEY_W, GLFW_KEY_UP)) move += forward;
-        if (isDown(window, GLFW_KEY_S, GLFW_KEY_DOWN)) move -= forward;
-        if (isDown(window, GLFW_KEY_D, GLFW_KEY_RIGHT)) move += right;
-        if (isDown(window, GLFW_KEY_A, GLFW_KEY_LEFT)) move -= right;
-
-        if (glm::length(move) > 0.0f) {
-            float speed = isDown(window, GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT) ? RUN_SPEED : WALK_SPEED;
-            player.feet += glm::normalize(move) * speed * dt;
-        }
-        resolveCollisions(world);
-    }
-
-    // Holds the lantern at the lower right of the view
-    glm::mat4 lanternMatrix() {
-        glm::vec3 forward = player.lookDirection();
-        glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
-        glm::vec3 up = glm::cross(right, forward);
-        glm::vec3 position = player.eye() + forward * 0.9f + right * 0.45f - up * 0.3f;
-
-        glm::mat4 m = glm::translate(glm::mat4(1.0f), position);
-        return glm::rotate(m, glm::radians(-player.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
-    }
+// The program starts in the build folder. Step up until the assets folder is visible,
+// so that every path in the code can start at the project folder.
+static bool enterProjectFolder()
+{
+	for (int i = 0; i < 4; ++i)
+	{
+		if (std::filesystem::exists("assets/models")) return true;
+		std::filesystem::current_path("..");
+	}
+	return false;
 }
 
-int main() {
-    if (!enterProjectFolder()) {
-        std::cerr << "Could not find the assets folder. Run the program from inside the project." << std::endl;
-        return 1;
-    }
+int main(void)
+{
+	if (!enterProjectFolder())
+	{
+		std::cerr << "Failed to find the assets folder." << std::endl;
+		return -1;
+	}
 
-    if (!glfwInit()) {
-        std::cerr << "Failed to initialize GLFW." << std::endl;
-        return 1;
-    }
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // required on macOS
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	// Initialise GLFW
+	if (!glfwInit())
+	{
+		std::cerr << "Failed to initialize GLFW." << std::endl;
+		return -1;
+	}
 
-    GLFWwindow* window = glfwCreateWindow(1024, 768, "Snowy Forest", NULL, NULL);
-    if (!window) {
-        std::cerr << "Failed to open a window with OpenGL 3.3." << std::endl;
-        glfwTerminate();
-        return 1;
-    }
-    glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // For MacOS
+	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    if (!gladLoadGL(glfwGetProcAddress)) {
-        std::cerr << "Failed to load OpenGL functions." << std::endl;
-        glfwTerminate();
-        return 1;
-    }
+	// Open a window and create its OpenGL context
+	window = glfwCreateWindow(windowWidth, windowHeight, "Tracing the Unbounded World", NULL, NULL);
+	if (window == NULL)
+	{
+		std::cerr << "Failed to open a GLFW window." << std::endl;
+		glfwTerminate();
+		return -1;
+	}
+	glfwMakeContextCurrent(window);
 
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-    glfwSetCursorPosCallback(window, onMouseMove);
-    glfwSetKeyCallback(window, onKey);
+	// Ensure we can capture the escape key being pressed below
+	glfwSetInputMode(window, GLFW_STICKY_KEYS, GL_TRUE);
+	glfwSetKeyCallback(window, key_callback);
+	glfwSetCursorPosCallback(window, cursor_callback);
+	glfwSetScrollCallback(window, scroll_callback);
 
-    GLuint gBufferProgram = LoadShadersFromFile("src/shaders/gbuffer.vert", "src/shaders/gbuffer.frag");
-    GLuint presentProgram = LoadShadersFromFile("src/shaders/present.vert", "src/shaders/present.frag");
+	// Load OpenGL functions, gladLoadGL returns the loaded version, 0 on error.
+	int version = gladLoadGL(glfwGetProcAddress);
+	if (version == 0)
+	{
+		std::cerr << "Failed to initialize OpenGL context." << std::endl;
+		return -1;
+	}
 
-    // The framebuffer is larger than the window on Retina screens
-    int width, height;
-    glfwGetFramebufferSize(window, &width, &height);
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_CULL_FACE);
 
-    RenderPipeline pipeline;
-    CustomModel lantern;
-    if (gBufferProgram == 0 || presentProgram == 0 ||
-        !pipeline.initialize(width, height) ||
-        !lantern.initialize("assets/models/lamp/lamp.gltf", gBufferProgram)) {
-        std::cerr << "Failed to set up the scene." << std::endl;
-        glfwTerminate();
-        return 1;
-    }
+	// Load the shaders: static objects and the skinned character write the same G-Buffer
+	GLuint gBufferProgramID = LoadShadersFromFile("src/shaders/gbuffer.vert", "src/shaders/gbuffer.frag");
+	GLuint gBufferSkinnedProgramID = LoadShadersFromFile("src/shaders/skinned_gbuffer.vert", "src/shaders/gbuffer.frag");
+	GLuint compositeProgramID = LoadShadersFromFile("src/shaders/quad.vert", "src/shaders/composite.frag");
+	if (gBufferProgramID == 0 || gBufferSkinnedProgramID == 0 || compositeProgramID == 0)
+	{
+		std::cerr << "Failed to load shaders." << std::endl;
+		glfwTerminate();
+		return -1;
+	}
 
-    // The flame's orange outer shell isn't auto-detected as emissive, so it would render dark
-    const int FLAME_SHELL_PRIMITIVE = 5;
-    lantern.setPrimitiveEmissive(FLAME_SHELL_PRIMITIVE, glm::vec3(5.0f, 1.4f, 0.15f));
+	// G-Buffer, as large as the window
+	int fbWidth, fbHeight;
+	glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
+	RenderPipeline pipeline;
+	if (!pipeline.initialize(fbWidth, fbHeight))
+	{
+		glfwTerminate();
+		return -1;
+	}
 
-    ChunkManager world;
-    world.initialize(gBufferProgram);
+	// Infinite snowy forest and frozen lake
+	ChunkManager chunkManager;
+	chunkManager.initialize(gBufferProgramID);
 
-    GLint cameraPosID = glGetUniformLocation(gBufferProgram, "cameraPos");
-    GLint candleLightPosID = glGetUniformLocation(gBufferProgram, "candleLightPos");
-    GLint candleIntensityID = glGetUniformLocation(gBufferProgram, "candleIntensity");
+	// Our 3D character
+	MyBot bot;
+	bot.initialize("assets/models/walker/bot.gltf", gBufferSkinnedProgramID);
+	bot.rotationY = 180.0f; // Face forward along -Z
 
-    glUseProgram(presentProgram);
-    glUniform1i(glGetUniformLocation(presentProgram, "directHDR"), 0);
-    glUniform1i(glGetUniformLocation(presentProgram, "albedo"), 1);
-    glUniform3fv(glGetUniformLocation(presentProgram, "ambient"), 1, &MOONLIGHT[0]);
+	// Hurricane lantern, hanging by its ring from the character's hand
+	CustomModel lantern;
+	if (bot.skinObjects.empty() || !lantern.initialize("assets/models/lamp/lamp.gltf", gBufferProgramID))
+	{
+		std::cerr << "Failed to load the models." << std::endl;
+		glfwTerminate();
+		return -1;
+	}
+	lantern.scale = glm::vec3(0.75f);
+	lantern.handOffset = glm::vec3(0.0f, -0.17f, 0.0f);
+	lantern.setPrimitiveEmissive(5, glm::vec3(5.0f, 1.4f, 0.15f)); // the orange outside of the flame
 
-    double lastTime = glfwGetTime();
-    while (!glfwWindowShouldClose(window)) {
-        glfwPollEvents();
+	// Camera setup
+	glm::mat4 viewMatrix, projectionMatrix;
+	float cameraRotationY = bot.rotationY;
 
-        double now = glfwGetTime();
-        float dt = std::min((float)(now - lastTime), 0.1f); // no big jumps after a pause
-        lastTime = now;
+	// Time and frame rate tracking
+	static double lastTime = glfwGetTime();
+	float time = 0.0f;			// Animation time
+	float walkAmount = 0.0f;	// 0 = standing, 1 = walking forwards, -1 = walking backwards
+	float fTime = 0.0f;			// Time for measuring fps
+	unsigned long frames = 0;
 
-        int fbWidth, fbHeight;
-        glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
-        if (fbWidth == 0 || fbHeight == 0) continue; // minimized
-        if (fbWidth != width || fbHeight != height) {
-            width = fbWidth;
-            height = fbHeight;
-            pipeline.cleanup();
-            if (!pipeline.initialize(width, height)) break;
-        }
+	// Main loop
+	do
+	{
+		// Make the G-Buffer follow the size of the window
+		int newWidth, newHeight;
+		glfwGetFramebufferSize(window, &newWidth, &newHeight);
+		if (newWidth > 0 && newHeight > 0 && (newWidth != fbWidth || newHeight != fbHeight))
+		{
+			fbWidth = newWidth;
+			fbHeight = newHeight;
+			pipeline.cleanup();
+			pipeline.initialize(fbWidth, fbHeight);
+		}
 
-        walk(window, world, dt);
-        world.update(player.feet);
+		double currentTime = glfwGetTime();
+		float deltaTime = float(currentTime - lastTime);
+		lastTime = currentTime;
+		float moveTime = glm::min(deltaTime, 0.1f); // no large steps after a slow frame
 
-        glm::vec3 eye = player.eye();
-        glm::mat4 view = glm::lookAt(eye, eye + player.lookDirection(), glm::vec3(0.0f, 1.0f, 0.0f));
-        glm::mat4 projection = glm::perspective(glm::radians(60.0f), (float)width / (float)height, 0.1f, 1000.0f);
-        glm::mat4 vp = projection * view;
+		// Update states for animation
+		if (playAnimation)
+		{
+			float walk = 0.0f;
+			float turn = 0.0f;
+			if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) walk += 1.0f;
+			if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) walk -= 1.0f;
+			if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) turn += 1.0f;
+			if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) turn -= 1.0f;
+			float playbackSpeed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? runningSpeed : walkingSpeed;
 
-        glm::mat4 lanternModel = lanternMatrix();
-        glm::vec3 flame = lantern.getFlameWorldPosition(lanternModel);
+			// Go from standing to walking and back in a moment, instead of all at once
+			walkAmount += (walk - walkAmount) * glm::min(8.0f * moveTime, 1.0f);
 
-        // 1. Geometry pass: fill the G-Buffer
-        pipeline.bindGeometryPass();
-        glEnable(GL_DEPTH_TEST);
-        glUseProgram(gBufferProgram);
-        glUniform3fv(cameraPosID, 1, &eye[0]);
-        glUniform3fv(candleLightPosID, 1, &flame[0]);
-        glUniform3fv(candleIntensityID, 1, &LANTERN_COLOR[0]);
-        world.render(vp, eye);
-        lantern.render(vp, lanternModel);
+			// The clip and the character advance together, so the feet do not slide over the snow
+			float clipStep = playbackSpeed * walkAmount * moveTime;
+			time += clipStep;
+			bot.rotationY += turn * turningSpeed * moveTime;
+			glm::vec3 forward(sin(glm::radians(bot.rotationY)), 0.0f, cos(glm::radians(bot.rotationY)));
+			bot.position += forward * clipSpeed * clipStep;
+			bot.position = chunkManager.resolveCollisions(bot.position, 0.35f);
+			bot.update(time, glm::abs(walkAmount));
+		}
 
-        // 2. Show the result on screen
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, width, height);
-        glDisable(GL_DEPTH_TEST);
-        glUseProgram(presentProgram);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, pipeline.gDirectHDR);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, pipeline.gAlbedo);
-        pipeline.renderQuad();
+		// Keep the forest going around the character
+		chunkManager.update(bot.position);
 
-        glfwSwapBuffers(window);
-    }
+		// The lantern hangs from the hand and turns with the character
+		lantern.handRotationDeg.y = bot.rotationY;
+		glm::mat4 lanternModelMatrix = lantern.computeHandAttachedMatrix(bot.getHandWorldTransform());
+		candleLightPos = lantern.getFlameWorldPosition(lanternModelMatrix);
 
-    world.cleanup();
-    lantern.cleanup();
-    pipeline.cleanup();
-    glDeleteProgram(gBufferProgram);
-    glDeleteProgram(presentProgram);
-    glfwTerminate();
-    return 0;
+		// Third-person camera that follows the character and turns after it
+		if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) viewAzimuth -= 1.5f * moveTime;
+		if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) viewAzimuth += 1.5f * moveTime;
+		if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS) viewPolar += 1.0f * moveTime;
+		if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) viewPolar -= 1.0f * moveTime;
+		viewPolar = glm::clamp(viewPolar, 0.0f, 1.4f); // stay above the ground
+		cameraRotationY += (bot.rotationY - cameraRotationY) * glm::min(5.0f * moveTime, 1.0f);
+
+		float azimuth = glm::radians(cameraRotationY) + viewAzimuth;
+		lookat = bot.position + glm::vec3(0.0f, 1.3f, 0.0f);
+		eye_center.x = lookat.x - viewDistance * cos(viewPolar) * sin(azimuth);
+		eye_center.y = lookat.y + viewDistance * sin(viewPolar);
+		eye_center.z = lookat.z - viewDistance * cos(viewPolar) * cos(azimuth);
+
+		viewMatrix = glm::lookAt(eye_center, lookat, up);
+		projectionMatrix = glm::perspective(glm::radians(FoV), (float)fbWidth / fbHeight, zNear, zFar);
+		glm::mat4 vp = projectionMatrix * viewMatrix;
+
+		// -------------------------------------------------
+		// Pass 1: Draw the scene into the G-Buffer
+		// -------------------------------------------------
+		pipeline.bindGeometryPass();
+
+		GLuint sceneProgramIDs[2] = { gBufferProgramID, gBufferSkinnedProgramID };
+		for (int i = 0; i < 2; ++i)
+		{
+			glUseProgram(sceneProgramIDs[i]);
+			glUniform3fv(glGetUniformLocation(sceneProgramIDs[i], "cameraPos"), 1, &eye_center[0]);
+			glUniform3fv(glGetUniformLocation(sceneProgramIDs[i], "candleLightPos"), 1, &candleLightPos[0]);
+			glUniform3fv(glGetUniformLocation(sceneProgramIDs[i], "candleIntensity"), 1, &candleIntensity[0]);
+		}
+
+		chunkManager.render(vp, eye_center);
+		bot.render(vp);
+		lantern.render(vp, lanternModelMatrix);
+
+		// -------------------------------------------------
+		// Pass 2: Combine the G-Buffer on the screen
+		// -------------------------------------------------
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glViewport(0, 0, fbWidth, fbHeight);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+		glUseProgram(compositeProgramID);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, pipeline.gDirectHDR);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "gDirectHDR"), 0);
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, pipeline.gAlbedo);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "gAlbedo"), 1);
+		pipeline.renderQuad();
+
+		// FPS tracking
+		// Count number of frames over a few seconds and take average
+		frames++;
+		fTime += deltaTime;
+		if (fTime > 2.0f) {
+			float fps = frames / fTime;
+			frames = 0;
+			fTime = 0;
+
+			std::stringstream stream;
+			stream << std::fixed << std::setprecision(2) << "Tracing the Unbounded World | Frames per second (FPS): " << fps;
+			glfwSetWindowTitle(window, stream.str().c_str());
+		}
+
+		// Swap buffers
+		glfwSwapBuffers(window);
+		glfwPollEvents();
+
+	} // Check if the ESC key was pressed or the window was closed
+	while (!glfwWindowShouldClose(window));
+
+	// Clean up
+	lantern.cleanup();
+	bot.cleanup();
+	chunkManager.cleanup();
+	pipeline.cleanup();
+	glDeleteProgram(gBufferProgramID);
+	glDeleteProgram(gBufferSkinnedProgramID);
+	glDeleteProgram(compositeProgramID);
+
+	// Close OpenGL window and terminate GLFW
+	glfwTerminate();
+
+	return 0;
+}
+
+static void key_callback(GLFWwindow *window, int key, int scancode, int action, int mode)
+{
+	if (key == GLFW_KEY_R && action == GLFW_PRESS)
+	{
+		viewAzimuth = 0.0f;
+		viewPolar = 0.2f;
+		viewDistance = 5.0f;
+	}
+
+	if (key == GLFW_KEY_SPACE && action == GLFW_PRESS) {
+		playAnimation = !playAnimation;
+	}
+
+	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
+		glfwSetWindowShouldClose(window, GL_TRUE);
+}
+
+static void cursor_callback(GLFWwindow *window, double xpos, double ypos)
+{
+	static double lastX = xpos;
+	static double lastY = ypos;
+
+	// Drag with the left mouse button to move the camera
+	if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS)
+	{
+		viewAzimuth -= float(xpos - lastX) * 0.005f;
+		viewPolar += float(ypos - lastY) * 0.005f;
+	}
+	lastX = xpos;
+	lastY = ypos;
+}
+
+static void scroll_callback(GLFWwindow *window, double xoffset, double yoffset)
+{
+	viewDistance = glm::clamp(viewDistance - float(yoffset) * 0.5f, 1.5f, 15.0f);
 }
