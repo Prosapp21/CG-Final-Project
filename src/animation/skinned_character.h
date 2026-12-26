@@ -69,7 +69,7 @@ struct MyBot {
 	GLuint programID;
 
 	glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f);
-	glm::vec3 scale = glm::vec3(0.012f, 0.012f, 0.012f);
+	glm::vec3 scale = glm::vec3(0.027f, 0.027f, 0.027f); // makes the character 1.7 m tall
 	float rotationY = 0.0f;
 	glm::vec3 baseColor = glm::vec3(0.75f, 0.78f, 0.85f);
 	bool useTexture = false;
@@ -78,6 +78,18 @@ struct MyBot {
 	int handJointIndex = -1;
 	bool showSkeleton = false;
 	Skeleton skeleton;
+
+	// The clip does not end on the pose it starts with, and the spine jumps at 34.2 seconds.
+	// The poses at these two times (in seconds) match, so only the part between them is repeated.
+	float loopStart = 21.27f;
+	float loopEnd = 33.60f;
+	float clipGroundHeight = 33.5f; // height of the ground in the clip, the standing pose has it at 0
+	float clipLean = 5.9f; // degrees the character leans sideways in the clip, because it runs in a circle
+
+	// Pose for standing still, with the right arm holding the lantern
+	std::vector<glm::mat4> standingPose;
+	// How much each joint follows the clip: 1 = fully, 0 = always stays in the standing pose
+	std::vector<float> clipWeight;
 
 	tinygltf::Model model;
 
@@ -129,9 +141,14 @@ struct MyBot {
 		float time,
 		std::vector<glm::mat4> &nodeTransforms);
 	void updateSkinning(const std::vector<glm::mat4> &nodeTransforms);
-	void update(float time);
+	void turnJoint(const std::string &name, float degrees, glm::vec3 axis);
+	void prepareStandingPose();
+	void ignoreClip(int nodeIndex);
+	void keepInPlace(glm::mat4 &hips);
+	glm::mat4 blendTransforms(const glm::mat4 &from, const glm::mat4 &to, float amount);
+	void update(float time, float walkAmount);
 	bool loadModel(tinygltf::Model &model, const char *filename);
-	void initialize(const char *filename, GLuint gBufferSkinnedProgramID, glm::vec3 startPos = glm::vec3(0.0f), glm::vec3 modelScale = glm::vec3(0.012f));
+	void initialize(const char *filename, GLuint gBufferSkinnedProgramID, glm::vec3 startPos = glm::vec3(0.0f), glm::vec3 modelScale = glm::vec3(0.027f));
 	void bindMesh(std::vector<PrimitiveObject> &primitiveObjects,
 				tinygltf::Model &model, tinygltf::Mesh &mesh);
 	void bindModelNodes(std::vector<PrimitiveObject> &primitiveObjects, 

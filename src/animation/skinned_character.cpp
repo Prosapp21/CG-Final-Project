@@ -433,7 +433,64 @@
 		}
 	}
 
-	void MyBot::update(float time) {
+	void MyBot::turnJoint(const std::string &name, float degrees, glm::vec3 axis) {
+		for (size_t i = 0; i < model.nodes.size(); ++i) {
+			if (model.nodes[i].name == name) {
+				standingPose[i] = glm::rotate(standingPose[i], glm::radians(degrees), axis);
+			}
+		}
+	}
+
+	// The model's rest pose stands straight with both arms stretched out to the sides (a T-pose).
+	// Turning an arm joint around its Z axis lowers the arm, turning it around X moves it forwards.
+	void MyBot::prepareStandingPose() {
+		standingPose = std::vector<glm::mat4>(model.nodes.size(), glm::mat4(1.0f));
+		computeLocalNodeTransform(model, model.skins[0].joints[0], standingPose);
+
+		glm::vec3 xAxis(1.0f, 0.0f, 0.0f), zAxis(0.0f, 0.0f, 1.0f);
+		turnJoint("LeftArm", -72.0f, zAxis);
+		turnJoint("LeftForeArm", 20.0f, xAxis);
+		turnJoint("RightArm", 50.0f, zAxis);
+		turnJoint("RightForeArm", 65.0f, xAxis);
+
+		// The right arm, from the shoulder to the fingers, ignores the clip and keeps holding the lantern
+		clipWeight = std::vector<float>(model.nodes.size(), 1.0f);
+		for (size_t i = 0; i < model.nodes.size(); ++i) {
+			if (model.nodes[i].name == "RightShoulder") {
+				ignoreClip((int)i);
+			}
+		}
+	}
+
+	void MyBot::ignoreClip(int nodeIndex) {
+		clipWeight[nodeIndex] = 0.0f;
+		for (int childIndex : model.nodes[nodeIndex].children) {
+			ignoreClip(childIndex);
+		}
+	}
+
+	// In the clip the character runs around a big circle. main.cpp moves the character instead, so take
+	// out the movement over the ground, the turning and the lean into the turn. What stays is the
+	// up and down movement of the hips.
+	void MyBot::keepInPlace(glm::mat4 &hips) {
+		glm::vec3 forward = glm::mat3(hips) * glm::vec3(0.0f, 0.0f, 1.0f);
+		float heading = atan2(forward.x, forward.z);
+		float height = hips[3].y - clipGroundHeight;
+
+		hips = glm::rotate(glm::mat4(1.0f), -heading, glm::vec3(0.0f, 1.0f, 0.0f)) * hips;
+		hips = glm::rotate(glm::mat4(1.0f), glm::radians(clipLean), glm::vec3(0.0f, 0.0f, 1.0f)) * hips;
+		hips[3] = glm::vec4(0.0f, height, 0.0f, 1.0f);
+	}
+
+	// Same interpolation as between two keyframes: mix for the translation, slerp for the rotation
+	glm::mat4 MyBot::blendTransforms(const glm::mat4 &from, const glm::mat4 &to, float amount) {
+		glm::vec3 translation = glm::mix(glm::vec3(from[3]), glm::vec3(to[3]), amount);
+		glm::quat rotation = glm::slerp(glm::quat_cast(from), glm::quat_cast(to), amount);
+		return glm::translate(glm::mat4(1.0f), translation) * glm::mat4_cast(rotation);
+	}
+
+	// walkAmount: 0 = standing still, 1 = walking, in between = a blend of both poses
+	void MyBot::update(float time, float walkAmount) {
 
 		// -------------------------------------------------
 		// TODO: your code here 
@@ -442,8 +499,17 @@
 			const tinygltf::Animation &animation = model.animations[0];
 			const AnimationObject &animationObject = animationObjects[0];
 
+			// Repeat the part of the clip between loopStart and loopEnd (time can also run backwards)
+			float loopLength = loopEnd - loopStart;
+			float clipTime = loopStart + time - loopLength * floor(time / loopLength);
+
 			std::vector<glm::mat4> nodeTransforms(model.nodes.size(), glm::mat4(1.0f));
-			updateAnimation(model, animation, animationObject, time, nodeTransforms);
+			updateAnimation(model, animation, animationObject, clipTime, nodeTransforms);
+			keepInPlace(nodeTransforms[model.skins[0].joints[0]]);
+
+			for (size_t i = 0; i < nodeTransforms.size(); ++i) {
+				nodeTransforms[i] = blendTransforms(standingPose[i], nodeTransforms[i], walkAmount * clipWeight[i]);
+			}
 			updateSkinning(nodeTransforms);
 		}
 	}
@@ -496,7 +562,12 @@
 		// Prepare animation data 
 		animationObjects = prepareAnimation(model);
 
-		// Auto-detect right hand joint in skeleton for attaching the candelabra
+		// Prepare the pose for standing still
+		if (!model.skins.empty()) {
+			prepareStandingPose();
+		}
+
+		// Auto-detect right hand joint in skeleton for attaching the lantern
 		if (!model.skins.empty()) {
 			const tinygltf::Skin &skin = model.skins[0];
 			for (size_t j = 0; j < skin.joints.size(); ++j) {
@@ -661,6 +732,12 @@
 			tinygltf::Primitive primitive = mesh.primitives[i];
 			tinygltf::Accessor indexAccessor = model.accessors[primitive.indices];
 
+			// Colour of this part of the character, from its glTF material
+			if (primitive.material >= 0) {
+				const std::vector<double> &factor = model.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+				glUniform3f(baseColorID, factor[0], factor[1], factor[2]);
+			}
+
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vbos.at(indexAccessor.bufferView));
 
 			glDrawElements(primitive.mode, indexAccessor.count,
@@ -702,6 +779,8 @@
 		glm::mat4 worldMat = getModelMatrix();
 		if (!skinObjects.empty() && handJointIndex >= 0 && handJointIndex < (int)skinObjects[0].globalJointTransforms.size()) {
 			worldMat = worldMat * skinObjects[0].globalJointTransforms[handJointIndex];
+			// The joint is at the wrist, the fingers are further along its Y axis
+			worldMat = glm::translate(worldMat, glm::vec3(0.0f, 4.5f, 0.0f));
 		}
 		return worldMat;
 	}
