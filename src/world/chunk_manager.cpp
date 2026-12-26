@@ -208,8 +208,8 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
             for(int j=0; j<4; j++) c_data.insert(c_data.end(), {1.0f, 1.0f, 1.0f});
 
             i_data.insert(i_data.end(), {
-                (GLuint)start, (GLuint)start+1, (GLuint)start+2,
-                (GLuint)start, (GLuint)start+2, (GLuint)start+3
+                (GLuint)start, (GLuint)start+2, (GLuint)start+1,
+                (GLuint)start, (GLuint)start+3, (GLuint)start+2
             });
         }
         numSideIndices = i_data.size();
@@ -350,8 +350,8 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
             for(int j=0; j<4; j++) c_data.insert(c_data.end(), {color.r, color.g, color.b});
 
             i_data.insert(i_data.end(), {
-                (GLuint)start, (GLuint)start+1, (GLuint)start+2,
-                (GLuint)start, (GLuint)start+2, (GLuint)start+3
+                (GLuint)start, (GLuint)start+2, (GLuint)start+1,
+                (GLuint)start, (GLuint)start+3, (GLuint)start+2
             });
         }
 
