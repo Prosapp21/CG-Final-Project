@@ -18,6 +18,16 @@
 #include <iostream>
 
 namespace {
+    // The program starts in the build folder. The labs open files with "../"; here we
+    // step up until the assets folder is visible, so every path can start at the project folder.
+    bool enterProjectFolder() {
+        for (int i = 0; i < 4; ++i) {
+            if (std::filesystem::exists("assets/models")) return true;
+            std::filesystem::current_path("..");
+        }
+        return false;
+    }
+
     const float EYE_HEIGHT = 1.7f;
     const float WALK_SPEED = 4.0f;
     const float RUN_SPEED = 10.0f;
@@ -117,10 +127,8 @@ namespace {
 }
 
 int main() {
-    std::error_code pathError;
-    std::filesystem::current_path(PROJECT_ROOT, pathError);
-    if (pathError) {
-        std::cerr << "Project folder not found: " << PROJECT_ROOT << std::endl;
+    if (!enterProjectFolder()) {
+        std::cerr << "Could not find the assets folder. Run the program from inside the project." << std::endl;
         return 1;
     }
 
