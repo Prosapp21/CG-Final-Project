@@ -1,6 +1,6 @@
 // Snowy forest: first-person walk with a hand-held lantern.
 //
-// Controls: WASD / arrows = walk, Shift = run, mouse = look, P = screenshot, Esc = quit
+// Controls: WASD / arrows = walk, Shift = run, mouse = look, Esc = quit
 
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
@@ -53,7 +53,6 @@ namespace {
     Player player;
     bool hasLastMouse = false;
     double lastMouseX = 0.0, lastMouseY = 0.0;
-    bool screenshotRequested = false;
 
     void onMouseMove(GLFWwindow*, double x, double y) {
         if (hasLastMouse) {
@@ -69,7 +68,6 @@ namespace {
     void onKey(GLFWwindow* window, int key, int, int action, int) {
         if (action != GLFW_PRESS) return;
         if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GL_TRUE);
-        if (key == GLFW_KEY_P) screenshotRequested = true;
     }
 
     bool isDown(GLFWwindow* window, int key, int alternative) {
@@ -159,7 +157,6 @@ int main() {
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetCursorPosCallback(window, onMouseMove);
     glfwSetKeyCallback(window, onKey);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1); // screenshots of any width
 
     GLuint gBufferProgram = LoadShadersFromFile("src/shaders/gbuffer.vert", "src/shaders/gbuffer.frag");
     GLuint presentProgram = LoadShadersFromFile("src/shaders/present.vert", "src/shaders/present.frag");
@@ -243,12 +240,6 @@ int main() {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, pipeline.gAlbedo);
         pipeline.renderQuad();
-
-        if (screenshotRequested) {
-            screenshotRequested = false;
-            pipeline.saveScreenshot(0, width, height, "screenshot.png");
-            std::cout << "Saved screenshot.png" << std::endl;
-        }
 
         glfwSwapBuffers(window);
     }
