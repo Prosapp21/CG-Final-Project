@@ -12,9 +12,9 @@ uniform mat4 MVP;
 uniform mat4 Model;
 
 void main() {
-    gl_Position = MVP * vec4(vertexPosition, 1.0);
+    gl_Position = MVP * vec4(vertexPosition, 1);
 
     uv = vertexUV;
     worldPosition = vec3(Model * vec4(vertexPosition, 1.0));
-    worldNormal = normalize(mat3(transpose(inverse(Model))) * vertexNormal);
+    worldNormal = mat3(transpose(inverse(Model))) * vertexNormal;
 }

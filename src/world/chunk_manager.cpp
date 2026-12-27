@@ -5,6 +5,10 @@
 #include <math.h>
 #include <cmath>
 
+// Lighting, defined in main.cpp
+extern glm::vec3 lightPosition;
+extern glm::vec3 lightIntensity;
+
 // Loads a texture and sets it to repeat (GL_REPEAT) for tiling across large building surfaces
 GLuint LoadTextureTileBox(const char *texture_file_path) {
     int w, h, channels;
@@ -590,7 +594,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
        mvpMatrixID = glGetUniformLocation(programID, "MVP");
        modelMatrixID = glGetUniformLocation(programID, "Model");
 
-       textureID = LoadTextureSkybox("assets/textures/sky.png");
+       textureID = LoadTextureSkybox("../assets/textures/sky.png");
        textureSamplerID = glGetUniformLocation(programID, "textureSampler");
        useTextureID = glGetUniformLocation(programID, "useTexture");
        baseColorID = glGetUniformLocation(programID, "baseColor");
@@ -643,14 +647,15 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
 // INFINITE PROCEDURAL CHUNK SYSTEM
 // --------------------------------
 
-    void ChunkManager::initialize(GLuint gBufferProgramID) {
-        sharedProgramID = gBufferProgramID;
+    void ChunkManager::initialize() {
+        // Load Shaders and Textures
+        sharedProgramID = LoadShadersFromFile("../src/shaders/gbuffer.vert", "../src/shaders/gbuffer.frag");
 
-        snowTextureID = LoadTextureTileBox("assets/textures/snow.jpg");
-        iceTextureID = LoadTextureTileBox("assets/textures/ice.jpg");
-        barkTextureID = LoadTextureTileBox("assets/textures/bark.jpg");
-        leavesTextureID = LoadTextureTileBox("assets/textures/leaves.jpg");
-        stoneTextureID = LoadTextureTileBox("assets/textures/stone.jpg");
+        snowTextureID = LoadTextureTileBox("../assets/textures/snow.jpg");
+        iceTextureID = LoadTextureTileBox("../assets/textures/ice.jpg");
+        barkTextureID = LoadTextureTileBox("../assets/textures/bark.jpg");
+        leavesTextureID = LoadTextureTileBox("../assets/textures/leaves.jpg");
+        stoneTextureID = LoadTextureTileBox("../assets/textures/stone.jpg");
 
         // Initialize canonical Lab 2 meshes once for instanced chunk rendering
         sharedBox.initialize(glm::vec3(0.0f), glm::vec3(1.0f), snowTextureID, snowTextureID, sharedProgramID, 1.0f, 1.0f);
@@ -809,30 +814,39 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         }
     }
 
-    // Pushes a position out of tree trunks and rocks, treating each of them as a circle on the ground
-    glm::vec3 ChunkManager::resolveCollisions(glm::vec3 position, float radius) const {
-        for (std::map<std::pair<int, int>, std::vector<WorldObject>>::const_iterator it = activeChunks.begin();
+    // Moves the character out of tree trunks and rocks, each of them counts as a circle on the ground
+    glm::vec3 ChunkManager::resolveCollisions(glm::vec3 playerPos, float playerRadius) {
+        for (std::map<std::pair<int, int>, std::vector<WorldObject>>::iterator it = activeChunks.begin();
              it != activeChunks.end(); ++it) {
-            const std::vector<WorldObject>& objects = it->second;
+            std::vector<WorldObject>& objects = it->second;
             for (size_t i = 0; i < objects.size(); ++i) {
-                const WorldObject& obj = objects[i];
-                bool isTrunk = obj.type == 1;
-                bool isRock = obj.type == 0 && obj.position.y > 0.0f; // the ground and ice boxes are below 0
-                if (!isTrunk && !isRock) continue;
+                WorldObject& obj = objects[i];
 
-                glm::vec2 away(position.x - obj.position.x, position.z - obj.position.z);
-                float distance = glm::length(away);
-                float minDistance = glm::max(obj.scale.x, obj.scale.z) + radius;
-                if (distance < minDistance && distance > 0.0001f) {
-                    position.x = obj.position.x + away.x / distance * minDistance;
-                    position.z = obj.position.z + away.y / distance * minDistance;
+                // The canopies are above the character, and the ground and ice tiles are below it
+                if (obj.type == 2 || obj.position.y < 0.0f) {
+                    continue;
+                }
+
+                glm::vec3 direction = playerPos - obj.position;
+                direction.y = 0.0f;
+                float distance = glm::length(direction);
+                float minDistance = glm::max(obj.scale.x, obj.scale.z) + playerRadius;
+
+                if (distance < minDistance) {
+                    playerPos += glm::normalize(direction) * (minDistance - distance);
                 }
             }
         }
-        return position;
+        return playerPos;
     }
 
     void ChunkManager::render(glm::mat4 vp, glm::vec3 eye_center) {
+        // Set light data, all the objects below use the same shaders
+        glUseProgram(sharedProgramID);
+        glUniform3fv(glGetUniformLocation(sharedProgramID, "cameraPos"), 1, &eye_center[0]);
+        glUniform3fv(glGetUniformLocation(sharedProgramID, "lightPosition"), 1, &lightPosition[0]);
+        glUniform3fv(glGetUniformLocation(sharedProgramID, "lightIntensity"), 1, &lightIntensity[0]);
+
         skybox.position = eye_center;
         skybox.render(vp);
 
@@ -879,6 +893,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         sharedTrunk.cleanup();
         sharedCanopy.cleanup();
 
+        glDeleteProgram(sharedProgramID);
         glDeleteTextures(1, &snowTextureID);
         glDeleteTextures(1, &iceTextureID);
         glDeleteTextures(1, &barkTextureID);

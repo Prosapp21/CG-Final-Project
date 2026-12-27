@@ -1,24 +1,21 @@
 #version 330 core
 
-// Puts the picture on screen: the lantern light from the G-Buffer plus a little cold night light.
-// Ambient occlusion, bloom and the ray-traced effects will be added here.
-
 in vec2 uv;
+
 out vec3 finalColor;
 
 uniform sampler2D gDirectHDR;
 uniform sampler2D gAlbedo;
 
 void main() {
-	vec3 directHDR = texture(gDirectHDR, uv).rgb;
-	vec3 albedo = texture(gAlbedo, uv).rgb;
 
-	// Cold night light, so the dark forest stays visible outside the lantern light
-	vec3 v = directHDR + albedo * vec3(0.04, 0.06, 0.11);
+    vec3 color = texture(gAlbedo, uv).rgb;
 
-	// Tone mapping
-	v = v / (1.0 + v);
+    // Ambient light: a little cold light, so that the forest stays visible in the dark
+    vec3 ambient = color * vec3(0.04, 0.06, 0.11);
 
-	// Gamma correction
-	finalColor = pow(v, vec3(1.0 / 2.2));
+    vec3 linearColor = texture(gDirectHDR, uv).rgb + ambient;
+    vec3 toneMapped = linearColor / (linearColor + vec3(1.0));
+
+    finalColor = pow(toneMapped, vec3(1.0 / 2.2));
 }
