@@ -55,6 +55,8 @@ static bool turnRight = false;
 static float walkSpeed = 0.4f;		// Meters per second of animation, so that the feet do not slide
 static float turnSpeed = 100.0f;	// Degrees per second
 
+// main() is adapted from lab4_character.cpp, the two render passes are from lab3_myscene.cpp,
+// and the camera with the arrow keys is from lab2_building.cpp
 int main(void)
 {
 	// Initialise GLFW

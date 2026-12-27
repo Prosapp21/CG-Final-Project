@@ -5,6 +5,10 @@ extern glm::vec3 eye_center;
 extern glm::vec3 lightPosition;
 extern glm::vec3 lightIntensity;
 
+// ============================================================================
+// CustomModel (Adapted from lab3_myscene.cpp for gbuffer.vert & gbuffer.frag)
+// ============================================================================
+
     bool CustomModel::loadModel(tinygltf::Model &model, const char *filename) {
         tinygltf::TinyGLTF loader;
         std::string err, warn;

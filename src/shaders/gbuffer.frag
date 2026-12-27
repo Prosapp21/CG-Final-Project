@@ -1,5 +1,7 @@
 #version 330 core
 
+// Adapted from myscene.frag of Lab 3
+
 in vec2 uv;
 in vec3 worldPosition;
 in vec3 worldNormal;

@@ -1,5 +1,7 @@
 #version 330 core
 
+// The tone mapping and gamma correction are from myscene.frag of Lab 3
+
 in vec2 uv;
 
 out vec3 finalColor;

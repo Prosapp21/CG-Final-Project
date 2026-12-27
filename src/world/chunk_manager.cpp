@@ -9,6 +9,11 @@
 extern glm::vec3 lightPosition;
 extern glm::vec3 lightIntensity;
 
+// ============================================================================
+// Textures, Building, TubeBuilding, Tube, Pyramid and Skybox
+// (Adapted from lab2_building.cpp for gbuffer.vert & gbuffer.frag)
+// ============================================================================
+
 // Loads a texture and sets it to repeat (GL_REPEAT) for tiling across large building surfaces
 GLuint LoadTextureTileBox(const char *texture_file_path) {
     int w, h, channels;
