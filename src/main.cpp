@@ -43,7 +43,7 @@ glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
 glm::vec3 lightPosition;
 
 glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
-glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
+ glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
 
 static glm::vec3 lightUp(0, 1, 0);
 static int shadowMapWidth = 4096;
@@ -132,7 +132,7 @@ int main(void)
 	pipeline.initialize(windowWidth, windowHeight);
 	GLuint compositeProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/composite.frag");
 
-	// The ray tracer for the soft shadows of the lantern and the reflections in the ice
+	// The ray tracer for the soft shadows of the lantern
 	RayTracer rayTracer;
 	rayTracer.initialize(bot, lantern, chunkManager);
 	rayTracer.updateWorld(chunkManager);

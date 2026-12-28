@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5)
 project(snowy_forest_gi)
 
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_FLAGS_DEBUG "-g -O2") # The ray tracer is about 15 times slower without optimization
+set(CMAKE_CXX_FLAGS_DEBUG "-g -O2")
 find_package(OpenGL REQUIRED)
 find_package(Threads REQUIRED)
 

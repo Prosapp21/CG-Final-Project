@@ -42,8 +42,6 @@ float calculateShadow(vec4 fragPosLightSpace) {
     return shadow / 16.0;
 }
 
-// The ray traced image has half the size of the window. Take the average of the pixels around this one,
-// without the ones that are on another surface
 vec4 sampleRayTraced(vec3 worldPosition, vec3 N, int radius) {
     ivec2 windowPixel = ivec2(gl_FragCoord.xy);
     vec4 result = vec4(0.0);
@@ -78,13 +76,11 @@ void main() {
 
     vec3 ambient = color * vec3(0.04, 0.06, 0.11);
 
-    // Light of the lantern, with the ray traced soft shadow. The sky has no normal and no shadow
     vec3 lampLight = texture(gDirectHDR, uv).rgb;
     if (rayTracing && N != vec3(0.0)) lampLight *= sampleRayTraced(worldPosition, N, 4).a;
 
     vec3 linearColor = lampLight + moonLight + ambient;
 
-    // The ray traced reflection in the ice
     float reflectivity = texture(gNormalMat, uv).a;
     if (rayTracing && reflectivity > 0.0) linearColor = mix(linearColor, sampleRayTraced(worldPosition, N, 2).rgb, reflectivity);
 

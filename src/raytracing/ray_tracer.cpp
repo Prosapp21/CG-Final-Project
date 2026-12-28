@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <thread>
 
-extern glm::vec3 eye_center;
 extern glm::vec3 lightPosition;
+extern glm::vec3 eye_center;
 extern glm::vec3 lightIntensity;
 extern glm::vec3 moonDirection;
 extern glm::vec3 moonIntensity;
@@ -113,8 +113,8 @@ bool BVH::intersect(const Ray &ray, float maxDistance, int nodeIndex) const {
 	if (!intersectBox(ray, node, maxDistance)) return false;
 
 	if (node.count > 0) {
-		Hit hit;
-		hit.distance = maxDistance;
+        Hit hit;
+        hit.distance = maxDistance;
 		for (int i = node.first; i < node.first + node.count; ++i) {
 			if (intersectTriangle(ray, triangles[i], hit)) return true;
 		}
@@ -123,7 +123,6 @@ bool BVH::intersect(const Ray &ray, float maxDistance, int nodeIndex) const {
 	return intersect(ray, maxDistance, node.left) || intersect(ray, maxDistance, node.right);
 }
 
-// Find the nearest triangle. Every hit makes hit.distance shorter, so the boxes behind it are skipped
 bool BVH::intersectNearest(const Ray &ray, Hit &hit, int nodeIndex) const {
 	if (nodes.empty()) return false;
 
@@ -160,7 +159,7 @@ void RayTracer::initialize(const MyBot &bot, const CustomModel &lamp, const Chun
 	const tinygltf::Mesh &mesh = bot.model.meshes[0];
 	for (size_t i = 0; i < mesh.primitives.size(); ++i) {
 		const tinygltf::Primitive &primitive = mesh.primitives[i];
-		const std::vector<double> &color = bot.model.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+        const std::vector<double> &color = bot.model.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
 		addPrimitive(character, vertexPositions, bot.model, primitive, glm::vec3(color[0], color[1], color[2]));
 
 		int numVertices = bot.model.accessors[primitive.attributes.at("POSITION")].count;
@@ -168,11 +167,13 @@ void RayTracer::initialize(const MyBot &bot, const CustomModel &lamp, const Chun
 		const glm::vec4 *weight = (const glm::vec4 *)getData(bot.model, primitive.attributes.at("WEIGHTS_0"));
 		vertexJoints.insert(vertexJoints.end(), joint, joint + numVertices);
 		vertexWeights.insert(vertexWeights.end(), weight, weight + numVertices);
+
 	}
+
 	updateCharacter(bot);
 	character.build();
 
-	// Copy the mesh of the lantern without the glass, and with the colors of the flame from CustomModel::drawMesh
+    // Copy the mesh of the lantern without the glass, and with the colors of the flame from CustomModel::drawMesh
 	for (size_t i = 0; i < lamp.model.meshes.size(); ++i) {
 		const tinygltf::Primitive &primitive = lamp.model.meshes[i].primitives[0];
 		const tinygltf::Material &material = lamp.model.materials[primitive.material];
@@ -187,7 +188,7 @@ void RayTracer::initialize(const MyBot &bot, const CustomModel &lamp, const Chun
 	updateLantern(lamp);
 	lantern.build();
 
-	// The sky is a box around the rays
+    // The sky is a box around the rays
 	const Skybox &skybox = chunkManager.skybox;
 	addMesh(sky, skybox.vertex_buffer_data, skybox.uv_buffer_data, skybox.index_buffer_data, 36, skybox.textureID, glm::vec3(1.0f), glm::mat4(1.0f));
 	sky.build();
@@ -200,7 +201,6 @@ void RayTracer::initialize(const MyBot &bot, const CustomModel &lamp, const Chun
 	loadTexture(chunkManager.snowTextureID, 3);
 }
 
-// Copy one level of the mipmaps of a texture from OpenGL
 void RayTracer::loadTexture(GLuint textureID, int level) {
 	Texture &texture = textures[textureID];
 	glBindTexture(GL_TEXTURE_2D, textureID);
@@ -212,7 +212,6 @@ void RayTracer::loadTexture(GLuint textureID, int level) {
 	glGetTexImage(GL_TEXTURE_2D, level, GL_RGB, GL_UNSIGNED_BYTE, texture.pixels.data());
 }
 
-// Add a part of a glTF model, with one color
 void RayTracer::addPrimitive(BVH &bvh, std::vector<glm::vec3> &positions, const tinygltf::Model &model, const tinygltf::Primitive &primitive, glm::vec3 color) {
 	int start = positions.size();
 
@@ -232,15 +231,14 @@ void RayTracer::addPrimitive(BVH &bvh, std::vector<glm::vec3> &positions, const 
 	}
 }
 
-// Add a mesh of the chunk manager, with its texture
 void RayTracer::addMesh(BVH &bvh, const GLfloat *vertexData, const GLfloat *uvData, const GLuint *indexData, int numIndices, GLuint textureID, glm::vec3 color, glm::mat4 modelMatrix) {
 	for (int i = 0; i < numIndices; i += 3) {
 		int start = bvh.vertices.size();
 		for (int j = 0; j < 3; ++j) {
 			const GLfloat *vertex = vertexData + 3 * indexData[i + j];
-			const GLfloat *uv = uvData + 2 * indexData[i + j];
+            const GLfloat *uv = uvData + 2 * indexData[i + j];
 			bvh.vertices.push_back(glm::vec3(modelMatrix * glm::vec4(vertex[0], vertex[1], vertex[2], 1.0f)));
-			bvh.uvs.push_back(glm::vec2(uv[0], uv[1]));
+            bvh.uvs.push_back(glm::vec2(uv[0], uv[1]));
 			bvh.colors.push_back(color);
 			bvh.textureIDs.push_back(textureID);
 		}
@@ -254,7 +252,7 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
 	const Pyramid &canopy = chunkManager.sharedCanopy;
 
 	world.vertices.clear();
-	world.colors.clear();
+    world.colors.clear();
 	world.uvs.clear();
 	world.textureIDs.clear();
 	world.triangles.clear();
@@ -269,9 +267,9 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
 			modelMatrix = glm::scale(modelMatrix, obj.scale);
 
 			if (obj.type == 0) {
-				addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data, 24, obj.facadeTextureID, obj.baseColor, modelMatrix);
-				addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data + 24, 6, obj.roofTextureID, obj.baseColor, modelMatrix);
-			}
+                addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data, 24, obj.facadeTextureID, obj.baseColor, modelMatrix);
+                addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data + 24, 6, obj.facadeTextureID, obj.baseColor, modelMatrix);
+            }
 			if (obj.type == 1) addMesh(world, trunk.vertex_buffer_data.data(), trunk.uv_buffer_data.data(), trunk.index_buffer_data.data(), trunk.numIndices, obj.facadeTextureID, obj.baseColor, modelMatrix);
 			if (obj.type == 2) addMesh(world, canopy.vertex_buffer_data, canopy.uv_buffer_data, canopy.index_buffer_data, 18, obj.facadeTextureID, obj.baseColor, modelMatrix);
 		}
@@ -317,7 +315,6 @@ float RayTracer::traceShadow(glm::vec3 position, glm::vec3 normal, int pattern) 
 	return visible / raysPerPixel;
 }
 
-// The color of the triangle that was hit. The barycentric coordinates interpolate the UVs, as OpenGL does
 glm::vec3 RayTracer::getColor(const BVH &bvh, const Hit &hit) const {
 	glm::vec3 color = bvh.colors[hit.triangle.x];
 	if (bvh.uvs.empty()) return color;
@@ -330,7 +327,6 @@ glm::vec3 RayTracer::getColor(const BVH &bvh, const Hit &hit) const {
 	return color * glm::pow(texel, glm::vec3(2.2f)); // From gamma to linear, OpenGL does this for GL_SRGB
 }
 
-// The light at the point that the ray hits, with a shadow ray to the moon and another one to the lantern
 glm::vec3 RayTracer::shade(const Ray &ray, const BVH &bvh, const Hit &hit) const {
 	glm::vec3 color = getColor(bvh, hit);
 	if (color.r > 1.0f) return color; // The flame
@@ -361,7 +357,6 @@ glm::vec3 RayTracer::shade(const Ray &ray, const BVH &bvh, const Hit &hit) const
 	return color * light;
 }
 
-// Shoot a ray in the direction of the mirror reflection. The result is the color of the nearest object
 glm::vec3 RayTracer::traceReflection(glm::vec3 position, glm::vec3 normal) const {
 	glm::vec3 I = glm::normalize(position - eye_center);
 	Ray ray;
@@ -395,10 +390,10 @@ void RayTracer::renderRows(int width, int height, int firstRow, int rowStep) {
 				shadow = traceShadow(position, normal, pattern);
 			}
 
-			// Only the ice reflects
-			glm::vec3 reflection(0.0f);
-			if (normals[y * width + x].w > 0.0f) reflection = traceReflection(position, normal);
-
+            glm::vec3 reflection(0.0f);
+            if(normals[y * width + x].w > 0.0f) {
+                reflection = traceReflection(position, normal);
+            }
 			pixels[y * width + x] = glm::vec4(reflection, shadow);
 		}
 	}
