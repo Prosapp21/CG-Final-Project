@@ -7,12 +7,27 @@
 
 #include "animation/skinned_character.h"
 #include "world/chunk_manager.h"
+#include "world/custom_model.h"
 
+#include <map>
 #include <vector>
 
 struct Ray {
 	glm::vec3 origin;
 	glm::vec3 direction;
+};
+
+// The triangle that a ray hits, and where
+struct Hit {
+	float distance = 1000.0f;
+	glm::ivec3 triangle;
+	glm::vec3 barycentric;
+};
+
+// A copy of an OpenGL texture for the ray tracer
+struct Texture {
+	int width, height;
+	std::vector<glm::u8vec3> pixels;
 };
 
 // Bounding Volume Hierarchy: a tree of boxes with the triangles inside.
@@ -25,6 +40,9 @@ struct BVH {
 	};
 
 	std::vector<glm::vec3> vertices;
+	std::vector<glm::vec3> colors;
+	std::vector<glm::vec2> uvs;			// The character and the lantern have no texture, only colors
+	std::vector<GLuint> textureIDs;
 	std::vector<glm::ivec3> triangles;	// The three vertices of each triangle
 	std::vector<Node> nodes;
 
@@ -33,8 +51,9 @@ struct BVH {
 	void computeBox(Node &node);
 	void updateBoxes();
 	bool intersectBox(const Ray &ray, const Node &node, float maxDistance) const;
-	bool intersectTriangle(const Ray &ray, const glm::ivec3 &triangle, float maxDistance) const;
+	bool intersectTriangle(const Ray &ray, const glm::ivec3 &triangle, Hit &hit) const;
 	bool intersect(const Ray &ray, float maxDistance, int nodeIndex = 0) const;
+	bool intersectNearest(const Ray &ray, Hit &hit, int nodeIndex = 0) const;
 };
 
 struct RayTracer {
@@ -45,22 +64,32 @@ struct RayTracer {
 
 	BVH world;		// Trees and rocks
 	BVH character;
+	BVH lantern;
+	BVH sky;
+	std::map<GLuint, Texture> textures;
 
 	// The mesh of the character, the same data as in skinned_gbuffer.vert
 	std::vector<glm::vec3> vertexPositions;
 	std::vector<glm::u8vec4> vertexJoints;
 	std::vector<glm::vec4> vertexWeights;
+	std::vector<glm::vec3> lanternPositions;
 
 	// The positions and normals of the G-Buffer, and the ray traced image
 	std::vector<glm::vec4> positions;
 	std::vector<glm::vec4> normals;
 	std::vector<glm::vec4> pixels;
 
-	void initialize(const MyBot &bot);
-	void addMesh(const GLfloat *vertexData, const GLuint *indexData, int numIndices, glm::mat4 modelMatrix);
+	void initialize(const MyBot &bot, const CustomModel &lamp, const ChunkManager &chunkManager);
+	void loadTexture(GLuint textureID, int level);
+	void addPrimitive(BVH &bvh, std::vector<glm::vec3> &positions, const tinygltf::Model &model, const tinygltf::Primitive &primitive, glm::vec3 color);
+	void addMesh(BVH &bvh, const GLfloat *vertexData, const GLfloat *uvData, const GLuint *indexData, int numIndices, GLuint textureID, glm::vec3 color, glm::mat4 modelMatrix);
 	void updateWorld(const ChunkManager &chunkManager);
 	void updateCharacter(const MyBot &bot);
+	void updateLantern(const CustomModel &lamp);
 	float traceShadow(glm::vec3 position, glm::vec3 normal, int pattern) const;
+	glm::vec3 getColor(const BVH &bvh, const Hit &hit) const;
+	glm::vec3 shade(const Ray &ray, const BVH &bvh, const Hit &hit) const;
+	glm::vec3 traceReflection(glm::vec3 position, glm::vec3 normal) const;
 	void renderRows(int width, int height, int firstRow, int rowStep);
 	void render(int width, int height);
 };

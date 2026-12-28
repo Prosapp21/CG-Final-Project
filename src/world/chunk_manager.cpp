@@ -402,6 +402,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
 
         // The ray tracer needs the triangles too
         vertex_buffer_data = v_data;
+        uv_buffer_data = uv_data;
         index_buffer_data = i_data;
 
         glGenVertexArrays(1, &vertexArrayID);
