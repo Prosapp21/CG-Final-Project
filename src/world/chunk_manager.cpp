@@ -25,7 +25,6 @@ GLuint LoadTextureTileBox(const char *texture_file_path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     if (img) {
-        // GL_SRGB makes the colors linear, because composite.frag does the gamma correction at the end
         glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, img);
         glGenerateMipmap(GL_TEXTURE_2D);
     } else {
@@ -620,7 +619,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
 
     void ChunkManager::initialize() {
         sharedProgramID = LoadShadersFromFile("../src/shaders/gbuffer.vert", "../src/shaders/gbuffer.frag");
-        skyboxProgramID = LoadShadersFromFile("../src/shaders/skybox.vert", "../src/shaders/skybox.frag");
+        skyboxProgramID = LoadShadersFromFile("../src/shaders/skybox.vert", "../src/shaders/skybox.frag");   
 
         snowTextureID = LoadTextureTileBox("../assets/textures/snow.jpg");
         iceTextureID = LoadTextureTileBox("../assets/textures/ice.jpg");
@@ -716,7 +715,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                     canopyBottom.rotationY = hashChance(gx, gz, 55) * 90.0f;
                     canopyBottom.facadeTextureID = leavesTextureID;
                     canopyBottom.roofTextureID = leavesTextureID;
-                    canopyBottom.baseColor = glm::vec3(0.80f, 0.85f, 0.85f);
+                    canopyBottom.baseColor = glm::vec3(0.35f, 0.55f, 0.42f);
                     canopyBottom.reflectivity = 0.0f;
                     objects.push_back(canopyBottom);
 

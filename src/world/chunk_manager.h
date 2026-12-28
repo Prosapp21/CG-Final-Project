@@ -205,7 +205,7 @@ struct Skybox {
     };
 
     GLuint vertexArrayID, vertexBufferID, indexBufferID, colorBufferID, uvBufferID, textureID;
-    GLuint mvpMatrixID, textureSamplerID, programID;
+    GLuint mvpMatrixID,  textureSamplerID, programID;
 
     void initialize(glm::vec3 position, glm::vec3 scale, GLuint loadedProgramID);
     void render(glm::mat4 cameraMatrix);

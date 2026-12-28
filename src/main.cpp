@@ -41,11 +41,9 @@ static float viewDistance = 5.0f;
 glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
 glm::vec3 lightPosition;
 
-// The moon is far away, so it only has a direction. This is the place of the moon in sky.png
 static glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
 static glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
 
-// Shadow mapping
 static glm::vec3 lightUp(0, 1, 0);
 static int shadowMapWidth = 4096;
 static int shadowMapHeight = 4096;
@@ -130,7 +128,6 @@ int main(void)
 	pipeline.initialize(windowWidth, windowHeight);
 	GLuint compositeProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/composite.frag");
 
-	// Prepare FBO for shadow depth mapping
 	GLuint depthMapFBO;
 	glGenFramebuffers(1, &depthMapFBO);
 
@@ -214,7 +211,6 @@ int main(void)
 		glm::mat4 vp = projectionMatrix * viewMatrix;
 
 		// Pass 1: Shadow Map
-		// It covers the chunks around the character and moves from chunk to chunk, so that the shadows do not flicker
 		glm::vec3 shadowCenter = glm::floor(bot.position / chunkManager.tileSpacing + 0.5f) * chunkManager.tileSpacing;
 		glm::mat4 lightProjection = glm::ortho(-120.0f, 120.0f, -75.0f, 75.0f, depthNear, depthFar);
 		glm::mat4 lightView = glm::lookAt(shadowCenter + moonDirection * 150.0f, shadowCenter, lightUp);

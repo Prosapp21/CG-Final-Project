@@ -1,6 +1,6 @@
 #version 330 core
 
-// The shadow, the tone mapping and the gamma correction are from myscene.frag of Lab 3
+// The shadow, The tone mapping and gamma correction are from myscene.frag of Lab 3
 
 in vec2 uv;
 
@@ -29,7 +29,6 @@ float calculateShadow(vec4 fragPosLightSpace) {
 
     float currentDepth = projCoords.z;
 
-    // Average of the 16 texels around this point, so that the edge of the shadow is soft
     float shadow = 0.0;
     for (float x = -1.5; x <= 1.5; x += 1.0) {
         for (float y = -1.5; y <= 1.5; y += 1.0) {
@@ -46,7 +45,6 @@ void main() {
     vec3 worldPosition = texture(gPosition, uv).xyz;
     vec3 N = texture(gNormalMat, uv).xyz;
 
-    // Moonlight, it has no attenuation because the moon is far away
     float cosTheta = max(dot(N, moonDirection), 0.0);
     float shadow = calculateShadow(lightSpaceMatrix * vec4(worldPosition, 1.0));
     vec3 moonLight = color * moonIntensity * cosTheta * shadow;
