@@ -278,8 +278,8 @@ void RenderPipeline::bindGeometryPass() {
 }
 
 void RenderPipeline::readGBufferForRayTracing(std::vector<glm::vec4> &outPos, std::vector<glm::vec4> &outNormMat) {
-	std::vector<glm::vec4> fullPos(width * height);
-	std::vector<glm::vec4> fullNorm(width * height);
+	static std::vector<glm::vec4> fullPos(width * height);
+	static std::vector<glm::vec4> fullNorm(width * height);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, gBufferFBO);
 	glReadBuffer(GL_COLOR_ATTACHMENT0);
