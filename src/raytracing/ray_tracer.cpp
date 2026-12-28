@@ -268,7 +268,7 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
 
 			if (obj.type == 0) {
                 addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data, 24, obj.facadeTextureID, obj.baseColor, modelMatrix);
-                addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data + 24, 6, obj.facadeTextureID, obj.baseColor, modelMatrix);
+                addMesh(world, box.vertex_buffer_data, box.uv_buffer_data, box.index_buffer_data + 24, 6, obj.roofTextureID, obj.baseColor, modelMatrix);
             }
 			if (obj.type == 1) addMesh(world, trunk.vertex_buffer_data.data(), trunk.uv_buffer_data.data(), trunk.index_buffer_data.data(), trunk.numIndices, obj.facadeTextureID, obj.baseColor, modelMatrix);
 			if (obj.type == 2) addMesh(world, canopy.vertex_buffer_data, canopy.uv_buffer_data, canopy.index_buffer_data, 18, obj.facadeTextureID, obj.baseColor, modelMatrix);
