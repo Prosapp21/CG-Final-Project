@@ -183,7 +183,6 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 
 
 
-	// The image before the tone mapping
 	glGenFramebuffers(1, &compositeFBO);
 	glBindFramebuffer(GL_FRAMEBUFFER, compositeFBO);
 
@@ -202,16 +201,16 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 		return false;
 	}
 
-	// Two images with half the size for the bloom
 	glGenFramebuffers(2, bloomFBO);
 	glGenTextures(2, bloomTex);
+
 	for (int i = 0; i < 2; ++i) {
 		glBindFramebuffer(GL_FRAMEBUFFER, bloomFBO[i]);
 		glBindTexture(GL_TEXTURE_2D, bloomTex[i]);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width / 2, height / 2, 0, GL_RGBA, GL_FLOAT, NULL);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER); // Black outside of the image
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTex[i], 0);
 

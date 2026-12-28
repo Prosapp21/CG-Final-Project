@@ -10,7 +10,7 @@ struct RenderPipeline {
 	int width = 1024;
 	int height = 768;
 
-	// 1. Geometry Pass FBO & 4 Multiple Render Targets (matches gbuffer.frag locations 0..3)
+	// 1. Geometry Pass FBO & 4 Multiple Render Targets 
 	GLuint gBufferFBO = 0;
 	GLuint gPosition = 0;    // GL_COLOR_ATTACHMENT0: RGB = World Position, A = Camera Distance
 	GLuint gNormalMat = 0;   // GL_COLOR_ATTACHMENT1: RGB = World Normal,   A = Reflectivity
@@ -18,7 +18,7 @@ struct RenderPipeline {
 	GLuint gAlbedo = 0;      // GL_COLOR_ATTACHMENT3: RGB = Surface Albedo
 	GLuint gDepth = 0;       // GL_DEPTH_ATTACHMENT
 
-	// 2. Screen-Space Ambient Occlusion (SSAO) FBOs & Noise
+	// 2. Screen-Space Ambient Occlusion FBOs & Noise
 	GLuint ssaoFBO = 0;
 	GLuint ssaoBlurFBO = 0;
 	GLuint ssaoColorTex = 0;
@@ -26,7 +26,7 @@ struct RenderPipeline {
 	GLuint ssaoNoiseTex = 0;
 	std::vector<glm::vec3> ssaoKernel;
 
-	// 3. Hybrid Ray-Tracing Output Texture (uploaded from CPU threads in Q3)
+	// 3. Hybrid Ray-Tracing Output Texture
 	GLuint rayTracedTex = 0;
 	int rtWidth = 0;
 	int rtHeight = 0;
@@ -40,7 +40,7 @@ struct RenderPipeline {
 	GLuint brightProgramID = 0;
 	GLuint blurProgramID = 0;
 
-	// Full-screen quad buffers (copied verbatim in Lab 3 VAO/VBO/EBO style)
+	// Full-screen quad buffers
 	GLfloat quad_vertex_buffer_data[12] = {
 		-1.0f, -1.0f, 0.0f,
 		 1.0f, -1.0f, 0.0f,

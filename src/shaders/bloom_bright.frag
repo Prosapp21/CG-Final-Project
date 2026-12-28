@@ -11,7 +11,7 @@ uniform sampler2D textureSampler;
 void main() {
 
     // The metal next to the flame is thousands of times brighter than the rest, so the light has a limit
-    vec3 color = min(texture(textureSampler, uv).rgb, vec3(15.0));
+    vec3 color = min(texture(textureSampler, uv).rgb, vec3(30.0));
 
     float threshold = 3.0;
     float strength = 0.15;

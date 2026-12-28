@@ -54,7 +54,7 @@ static float depthFar = 300.0f;
 // Ray tracing
 static bool rayTracing = true;
 
-// Bloom
+//Bloom
 static bool bloom = true;
 
 // Animation 
@@ -251,6 +251,7 @@ int main(void)
 			rayTracer.render(pipeline.rtWidth, pipeline.rtHeight);
 			pipeline.uploadRayTracedBuffer(rayTracer.pixels);
 		}
+		
 
 		// Pass 4: Light
 		glBindFramebuffer(GL_FRAMEBUFFER, pipeline.compositeFBO);
@@ -297,15 +298,17 @@ int main(void)
 		pipeline.renderQuad();
 
 		// Pass 5: Bloom
-		if (bloom) pipeline.renderBloom();
+		if (bloom) {
+			pipeline.renderBloom();
+		}
 
-		// Pass 6: Final Render
+		// Pass 6: Final rendering with tone mapping and gamma correction
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glViewport(0, 0, windowWidth, windowHeight);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glUseProgram(toneMappingProgramID);
 
-		// Bind the image to Texture Unit 0
+		//bind theimage to Texture Unit 0
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, pipeline.compositeHDRTex);
 		glUniform1i(glGetUniformLocation(toneMappingProgramID, "textureSampler"), 0);
