@@ -114,6 +114,7 @@ struct Tube {
     GLuint mvpMatrixID, modelMatrixID, textureSamplerID, useTextureID, baseColorID, emissiveColorID, materialReflectivityID, programID;
     int numIndices;
     std::vector<GLfloat> vertex_buffer_data;
+    std::vector<GLfloat> uv_buffer_data;
     std::vector<GLuint> index_buffer_data;
 
     void initialize(glm::vec3 pos, glm::vec3 sc, GLuint tex, GLuint prog, glm::vec3 color = glm::vec3(0.4f, 0.25f, 0.1f));

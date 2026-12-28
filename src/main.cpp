@@ -42,8 +42,8 @@ static float viewDistance = 5.0f;
 glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
 glm::vec3 lightPosition;
 
-static glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
-static glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
+glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
+ glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
 
 static glm::vec3 lightUp(0, 1, 0);
 static int shadowMapWidth = 4096;
@@ -134,7 +134,7 @@ int main(void)
 
 	// The ray tracer for the soft shadows of the lantern
 	RayTracer rayTracer;
-	rayTracer.initialize(bot);
+	rayTracer.initialize(bot, lantern, chunkManager);
 	rayTracer.updateWorld(chunkManager);
 
 	GLuint depthMapFBO;
@@ -243,6 +243,7 @@ int main(void)
 		if (rayTracing) {
 			pipeline.readGBufferForRayTracing(rayTracer.positions, rayTracer.normals);
 			rayTracer.updateCharacter(bot);
+			rayTracer.updateLantern(lantern);
 			rayTracer.render(pipeline.rtWidth, pipeline.rtHeight);
 			pipeline.uploadRayTracedBuffer(rayTracer.pixels);
 		}
