@@ -1,16 +1,15 @@
-// GLTF model loader
-#define TINYGLTF_IMPLEMENTATION
-#define STB_IMAGE_IMPLEMENTATION
-// #define STB_IMAGE_WRITE_IMPLEMENTATION // Already defined in src/graphics/gbuffer.cpp
 #include "animation/skinned_character.h"
 
 #include <iomanip>
 #define _USE_MATH_DEFINES
 #include <math.h>
 
-// ============================================================================
+// Camera and lighting, defined in main.cpp
+extern glm::vec3 eye_center;
+extern glm::vec3 lightPosition;
+extern glm::vec3 lightIntensity;
+
 // Skeleton (Copied from lab4_skeleton.cpp)
-// ============================================================================
 
 	void Skeleton::initialize() {
 		createSphereMesh(1.0f, 8, 8);
@@ -34,14 +33,14 @@
 		float sectorAngle, stackAngle;
 
 		for (int i = 0; i <= stackCount; ++i) {
-			stackAngle = M_PI / 2 - i * stackStep;    // from pi/2 to -pi/2
-			xy = radius * cosf(stackAngle);           // r * cos(u)
-			z = radius * sinf(stackAngle);            // r * sin(u)
+			stackAngle = M_PI / 2 - i * stackStep;
+			xy = radius * cosf(stackAngle);
+			z = radius * sinf(stackAngle);
 
 			for (int j = 0; j <= sectorCount; ++j) {
-				sectorAngle = j * sectorStep;         // from 0 to 2pi
-				x = xy * cosf(sectorAngle);           // x = r * cos(u) * cos(v)
-				y = xy * sinf(sectorAngle);           // y = r * cos(u) * sin(v)
+				sectorAngle = j * sectorStep;
+				x = xy * cosf(sectorAngle);
+				y = xy * sinf(sectorAngle);
 
 				vertices.push_back(x);
 				vertices.push_back(y);
@@ -144,7 +143,6 @@
 
 				for (const int childIndex : node.children) {
 					const auto& childNode = model.nodes[childIndex];
-					(void)childNode;
 					glm::vec3 childPosition = 
                         glm::vec3(globalTransforms[childIndex][3]);
 					renderLine(jointPosition, childPosition, viewProjMatrix);
@@ -314,7 +312,6 @@
 
 				const unsigned char *inputPtr = &inputBuffer.data[inputBufferView.byteOffset + inputAccessor.byteOffset];
 				const float *inputBuf = reinterpret_cast<const float*>(inputPtr);
-				(void)inputBuf;
 
 				// Read input (time) values
 				int stride = inputAccessor.ByteStride(inputBufferView);
@@ -330,10 +327,8 @@
 
 				const unsigned char *outputPtr = &outputBuffer.data[outputBufferView.byteOffset + outputAccessor.byteOffset];
 				const float *outputBuf = reinterpret_cast<const float*>(outputPtr);
-				(void)outputBuf;
 
 				int outputStride = outputAccessor.ByteStride(outputBufferView);
-				(void)outputStride;
 				
 				// Output values
 				samplerObject.output.resize(outputAccessor.count);
@@ -356,6 +351,23 @@
 			animationObjects.push_back(animationObject);
 		}
 		return animationObjects;
+	}
+
+	// The clip never stands still, so make a standing pose from the rest pose of the model
+	void MyBot::prepareStandingPose() 
+	{
+		standingTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
+		computeLocalNodeTransform(model, model.skins[0].joints[0], standingTransforms);
+
+		// In the rest pose both arms point sideways. Turn the left arm down, and the right arm forwards to hold the lantern
+		for (size_t i = 0; i < model.nodes.size(); i++) {
+			const std::string &name = model.nodes[i].name;
+			glm::mat4 &transform = standingTransforms[i];
+			if (name.compare("LeftArm") == 0) transform = glm::rotate(transform, glm::radians(-72.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+			if (name.compare("LeftForeArm") == 0) transform = glm::rotate(transform, glm::radians(20.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+			if (name.compare("RightArm") == 0) transform = glm::rotate(transform, glm::radians(50.0f), glm::vec3(0.0f, 0.0f, 1.0f));
+			if (name.compare("RightForeArm") == 0) transform = glm::rotate(transform, glm::radians(65.0f), glm::vec3(1.0f, 0.0f, 0.0f));
+		}
 	}
 
 	void MyBot::updateAnimation(
@@ -419,6 +431,39 @@
 		}
 	}
 
+	void MyBot::updateBlending(std::vector<glm::mat4> &nodeTransforms) 
+	{
+		// In the clip the character runs around a big circle and leans 5.9 degrees to its inside. Undo this, 
+		// because main.cpp moves and turns the character. The ground of the clip is at height 33.5
+		glm::mat4 &hips = nodeTransforms[model.skins[0].joints[0]];
+		float heading = atan2(hips[2].x, hips[2].z); // The third column is the direction the character faces
+		float height = hips[3].y - 33.5f;
+		hips = glm::rotate(glm::mat4(1.0f), -heading, glm::vec3(0.0f, 1.0f, 0.0f)) * hips;
+		hips = glm::rotate(glm::mat4(1.0f), glm::radians(5.9f), glm::vec3(0.0f, 0.0f, 1.0f)) * hips;
+		hips[3] = glm::vec4(0.0f, height, 0.0f, 1.0f);
+
+		// Interpolate between the standing pose and the clip, in the same way as between two keyframes
+		for (size_t i = 0; i < nodeTransforms.size(); i++) {
+			float factor = walkAmount;
+
+			// The right arm always stays in the standing pose, because it holds the lantern
+			const std::string &name = model.nodes[i].name;
+			if (name.compare("RightShoulder") == 0 || name.compare("RightArm") == 0 || name.compare("RightForeArm") == 0 || name.compare("RightHand") == 0) {
+				factor = 0.0f;
+			}
+
+			glm::vec3 translation0 = glm::vec3(standingTransforms[i][3]);
+			glm::vec3 translation1 = glm::vec3(nodeTransforms[i][3]);
+			glm::vec3 translation = glm::mix(translation0, translation1, factor);
+
+			glm::quat rotation0 = glm::quat_cast(standingTransforms[i]);
+			glm::quat rotation1 = glm::quat_cast(nodeTransforms[i]);
+			glm::quat rotation = glm::normalize(glm::slerp(rotation0, rotation1, factor));
+
+			nodeTransforms[i] = glm::translate(glm::mat4(1.0f), translation) * glm::mat4_cast(rotation);
+		}
+	}
+
 	void MyBot::updateSkinning(const std::vector<glm::mat4> &nodeTransforms) {
 
 		// -------------------------------------------------
@@ -448,6 +493,7 @@
 
 			std::vector<glm::mat4> nodeTransforms(model.nodes.size(), glm::mat4(1.0f));
 			updateAnimation(model, animation, animationObject, time, nodeTransforms);
+			updateBlending(nodeTransforms);
 			updateSkinning(nodeTransforms);
 		}
 	}
@@ -457,14 +503,7 @@
 		std::string err;
 		std::string warn;
 
-		std::string pathStr(filename);
-		bool res = false;
-		if (pathStr.size() >= 4 && pathStr.substr(pathStr.size() - 4) == ".glb") {
-			res = loader.LoadBinaryFromFile(&model, &err, &warn, filename);
-		} else {
-			res = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
-		}
-
+		bool res = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
 		if (!warn.empty()) {
 			std::cout << "WARN: " << warn << std::endl;
 		}
@@ -481,13 +520,9 @@
 		return res;
 	}
 
-	void MyBot::initialize(const char *filename, GLuint gBufferSkinnedProgramID, glm::vec3 startPos, glm::vec3 modelScale) {
-		position = startPos;
-		scale = modelScale;
-		programID = gBufferSkinnedProgramID;
-
+	void MyBot::initialize() {
 		// Modify your path if needed
-		if (!loadModel(model, filename)) {
+		if (!loadModel(model, "../assets/models/walker/bot.gltf")) {
 			return;
 		}
 
@@ -500,52 +535,32 @@
 		// Prepare animation data 
 		animationObjects = prepareAnimation(model);
 
-		// Auto-detect right hand joint in skeleton for attaching the candelabra
-		if (!model.skins.empty()) {
-			const tinygltf::Skin &skin = model.skins[0];
-			for (size_t j = 0; j < skin.joints.size(); ++j) {
-				const std::string &jointName = model.nodes[skin.joints[j]].name;
-				if (jointName.find("RightHand") != std::string::npos ||
-					jointName.find("Hand_R") != std::string::npos ||
-					jointName.find("hand_r") != std::string::npos) {
-					handJointIndex = (int)j;
-					break;
-				}
-			}
-			// Fallback to mid-skeleton upper-limb joint if unnamed
-			if (handJointIndex < 0 && !skin.joints.empty()) {
-				handJointIndex = (int)(skin.joints.size() / 2);
-			}
+		// Prepare the pose for standing still
+		prepareStandingPose();
+
+		// Find the joint at the end of the right hand, for attaching the lantern
+		for (size_t j = 0; j < model.skins[0].joints.size(); j++) {
+			if (model.nodes[model.skins[0].joints[j]].name.compare("R_Wrist_End") == 0) handJointIndex = j;
 		}
 
-		// Load embedded/referenced baseColor texture if present in the glTF
-		if (!model.images.empty() && model.images[0].width > 0 && model.images[0].height > 0) {
-			const tinygltf::Image &img = model.images[0];
-			GLenum format = (img.component == 4) ? GL_RGBA : GL_RGB;
-
-			glGenTextures(1, &textureID);
-			glBindTexture(GL_TEXTURE_2D, textureID);
-			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-			glTexImage2D(GL_TEXTURE_2D, 0, format, img.width, img.height, 0, format, GL_UNSIGNED_BYTE, img.image.data());
-			glGenerateMipmap(GL_TEXTURE_2D);
-
-			useTexture = true;
-			baseColor = glm::vec3(1.0f);
+		// Create and compile our GLSL program from the shaders
+		programID = LoadShadersFromFile("../src/shaders/skinned_gbuffer.vert", "../src/shaders/gbuffer.frag");
+		if (programID == 0)
+		{
+			std::cerr << "Failed to load shaders." << std::endl;
 		}
 
-		// Get a handle for GLSL variables (skinned_gbuffer.vert + gbuffer.frag)
+		// Get a handle for GLSL variables
 		mvpMatrixID = glGetUniformLocation(programID, "MVP");
 		modelMatrixID = glGetUniformLocation(programID, "Model");
 		jointMatricesID = glGetUniformLocation(programID, "jointMatrices");
+		lightPositionID = glGetUniformLocation(programID, "lightPosition");
+		lightIntensityID = glGetUniformLocation(programID, "lightIntensity");
+		cameraPosID = glGetUniformLocation(programID, "cameraPos");
 		useTextureID = glGetUniformLocation(programID, "useTexture");
 		baseColorID = glGetUniformLocation(programID, "baseColor");
 		emissiveColorID = glGetUniformLocation(programID, "emissiveColor");
 		materialReflectivityID = glGetUniformLocation(programID, "materialReflectivity");
-		textureSamplerID = glGetUniformLocation(programID, "textureSampler");
 
 		skeleton.initialize();
 	}
@@ -665,6 +680,10 @@
 			tinygltf::Primitive primitive = mesh.primitives[i];
 			tinygltf::Accessor indexAccessor = model.accessors[primitive.indices];
 
+			// Set the color of this part of the character, from its GLTF material
+			const std::vector<double> &color = model.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+			glUniform3f(baseColorID, color[0], color[1], color[2]);
+
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vbos.at(indexAccessor.bufferView));
 
 			glDrawElements(primitive.mode, indexAccessor.count,
@@ -695,6 +714,7 @@
 	}
 
 	glm::mat4 MyBot::getModelMatrix() const {
+		// Compute Model Matrix: Translation -> Rotation -> Scale
 		glm::mat4 modelMatrix = glm::mat4(1.0f);
 		modelMatrix = glm::translate(modelMatrix, position);
 		modelMatrix = glm::rotate(modelMatrix, glm::radians(rotationY), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -702,16 +722,9 @@
 		return modelMatrix;
 	}
 
-	glm::mat4 MyBot::getHandWorldTransform() const {
-		glm::mat4 worldMat = getModelMatrix();
-		if (!skinObjects.empty() && handJointIndex >= 0 && handJointIndex < (int)skinObjects[0].globalJointTransforms.size()) {
-			worldMat = worldMat * skinObjects[0].globalJointTransforms[handJointIndex];
-		}
-		return worldMat;
-	}
-
 	glm::vec3 MyBot::getHandWorldPosition() const {
-		glm::mat4 handMat = getHandWorldTransform();
+		if (handJointIndex < 0) return position;
+		glm::mat4 handMat = getModelMatrix() * skinObjects[0].globalJointTransforms[handJointIndex];
 		return glm::vec3(handMat[3]);
 	}
 
@@ -722,7 +735,7 @@
 
 		glUseProgram(programID);
 		
-		// Set camera & world model transform
+		// Set camera
 		glm::mat4 modelMatrix = getModelMatrix();
 		glm::mat4 mvp = cameraMatrix * modelMatrix;
 		glUniformMatrix4fv(mvpMatrixID, 1, GL_FALSE, &mvp[0][0]);
@@ -736,18 +749,15 @@
 
 		// -----------------------------------------------------------------
 
-		// Set G-Buffer material uniforms
-		glUniform1i(useTextureID, useTexture ? 1 : 0);
-		glUniform3fv(baseColorID, 1, &baseColor[0]);
-		glm::vec3 zeroEmissive(0.0f);
-		glUniform3fv(emissiveColorID, 1, &zeroEmissive[0]);
-		glUniform1f(materialReflectivityID, 0.0f);
+		// Set light data 
+		glUniform3fv(lightPositionID, 1, &lightPosition[0]);
+		glUniform3fv(lightIntensityID, 1, &lightIntensity[0]);
 
-		if (useTexture && textureID != 0) {
-			glActiveTexture(GL_TEXTURE0);
-			glBindTexture(GL_TEXTURE_2D, textureID);
-			glUniform1i(textureSamplerID, 0);
-		}
+		// Set the other G-Buffer data
+		glUniform3fv(cameraPosID, 1, &eye_center[0]);
+		glUniform1i(useTextureID, 0);
+		glUniform3f(emissiveColorID, 0.0f, 0.0f, 0.0f);
+		glUniform1f(materialReflectivityID, 0.0f);
 
 		// Draw the GLTF model
 		drawModel(primitiveObjects, model);
@@ -764,11 +774,6 @@
 	}
 
 	void MyBot::cleanup() {
-		for (size_t i = 0; i < primitiveObjects.size(); ++i) {
-			glDeleteVertexArrays(1, &primitiveObjects[i].vao);
-		}
-		if (textureID != 0) {
-			glDeleteTextures(1, &textureID);
-		}
+		glDeleteProgram(programID);
 		skeleton.cleanup();
 	}

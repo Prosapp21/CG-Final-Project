@@ -5,6 +5,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <tiny_gltf.h>
+#include <render/shader.h>
+
 #include <vector>
 #include <map>
 #include <utility>
@@ -249,11 +252,12 @@ struct ChunkManager {
     int chunkRadius = 3;       // Renders a 7x7 grid around the walking character
     std::map<std::pair<int, int>, std::vector<WorldObject>> activeChunks;
 
-    void initialize(GLuint gBufferProgramID);
+    void initialize();
     float getLakeCenterX(float worldZ) const;
     float hashChance(int x, int z, int seed) const;
     std::vector<WorldObject> generateChunk(int cx, int cz);
     void update(glm::vec3 playerPos);
+    glm::vec3 resolveCollisions(glm::vec3 playerPos, float playerRadius);
     void render(glm::mat4 vp, glm::vec3 eye_center);
     void cleanup();
 };
