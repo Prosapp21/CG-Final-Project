@@ -39,7 +39,7 @@ static float viewPolar = 1.4f;
 static float viewDistance = 5.0f;
 
 // Lighting, the light is the flame of the lantern
-glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
+glm::vec3 lightIntensity(5.0f, 2.7f, 1.0f);
 glm::vec3 lightPosition;
 
 glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
