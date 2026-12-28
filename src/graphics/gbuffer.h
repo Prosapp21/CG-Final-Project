@@ -31,14 +31,14 @@ struct RenderPipeline {
 	int rtWidth = 0;
 	int rtHeight = 0;
 
-	// 4. Hybrid Composite & Ping-Pong Bloom FBOs (Linear HDR in Q2)
+	// 4. The image before the tone mapping, and two small images for the bloom
 	GLuint compositeFBO = 0;
 	GLuint compositeHDRTex = 0;
 
-	GLuint bloomBrightFBO = 0;
-	GLuint bloomBrightTex = 0;
-	GLuint pingpongFBO[2] = { 0, 0 };
-	GLuint pingpongColorTex[2] = { 0, 0 };
+	GLuint bloomFBO[2] = { 0, 0 };
+	GLuint bloomTex[2] = { 0, 0 };
+	GLuint brightProgramID = 0;
+	GLuint blurProgramID = 0;
 
 	// Full-screen quad buffers (copied verbatim in Lab 3 VAO/VBO/EBO style)
 	GLfloat quad_vertex_buffer_data[12] = {
@@ -70,6 +70,7 @@ struct RenderPipeline {
 	void readGBufferForRayTracing(std::vector<glm::vec4> &outPos, std::vector<glm::vec4> &outNormMat);
 	void uploadRayTracedBuffer(const std::vector<glm::vec4> &rtPixels);
 	void renderQuad();
+	void renderBloom();
 	void saveDepthTexture(GLuint fbo, std::string filename);
 	void saveScreenshot(GLuint fbo, int captureWidth, int captureHeight, std::string filename);
 	void cleanup();
