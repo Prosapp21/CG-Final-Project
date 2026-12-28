@@ -10,6 +10,7 @@
 #include "animation/skinned_character.h"
 #include "world/chunk_manager.h"
 #include "world/custom_model.h"
+#include "raytracing/ray_tracer.h"
 
 #include <vector>
 #include <iostream>
@@ -49,6 +50,9 @@ static int shadowMapWidth = 4096;
 static int shadowMapHeight = 4096;
 static float depthNear = 1.0f;
 static float depthFar = 300.0f;
+
+// Ray tracing
+static bool rayTracing = true;
 
 // Animation 
 static bool playAnimation = true;
@@ -128,6 +132,11 @@ int main(void)
 	pipeline.initialize(windowWidth, windowHeight);
 	GLuint compositeProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/composite.frag");
 
+	// The ray tracer for the soft shadows of the lantern
+	RayTracer rayTracer;
+	rayTracer.initialize(bot);
+	rayTracer.updateWorld(chunkManager);
+
 	GLuint depthMapFBO;
 	glGenFramebuffers(1, &depthMapFBO);
 
@@ -192,6 +201,7 @@ int main(void)
 
 		// Create new chunks around the character and delete the ones far away
 		chunkManager.update(bot.position);
+		if (chunkManager.chunksChanged) rayTracer.updateWorld(chunkManager);
 
 		// Hang the lantern on the hand, the light moves with its flame
 		lantern.position = bot.getHandWorldPosition() + glm::vec3(0.0f, -0.17f, 0.0f);
@@ -229,7 +239,15 @@ int main(void)
 		bot.render(vp);
 		lantern.render(vp);
 
-		// Pass 3: Final Render
+		// Pass 3: Ray Tracing
+		if (rayTracing) {
+			pipeline.readGBufferForRayTracing(rayTracer.positions, rayTracer.normals);
+			rayTracer.updateCharacter(bot);
+			rayTracer.render(pipeline.rtWidth, pipeline.rtHeight);
+			pipeline.uploadRayTracedBuffer(rayTracer.pixels);
+		}
+
+		// Pass 4: Final Render
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glViewport(0, 0, windowWidth, windowHeight);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -259,6 +277,12 @@ int main(void)
 		glActiveTexture(GL_TEXTURE4);
 		glBindTexture(GL_TEXTURE_2D, depthMap);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "shadowMap"), 4);
+
+		// Bind the ray traced image to Texture Unit 5
+		glActiveTexture(GL_TEXTURE5);
+		glBindTexture(GL_TEXTURE_2D, pipeline.rayTracedTex);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "rayTracedTex"), 5);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "rayTracing"), rayTracing);
 
 		// Set the moonlight
 		glUniformMatrix4fv(glGetUniformLocation(compositeProgramID, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
@@ -361,6 +385,11 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 
 	if (key == GLFW_KEY_SPACE && action == GLFW_PRESS) {
 		playAnimation = !playAnimation;
+	}
+
+	// Ray tracing on and off
+	if (key == GLFW_KEY_T && action == GLFW_PRESS) {
+		rayTracing = !rayTracing;
 	}
 
 	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)

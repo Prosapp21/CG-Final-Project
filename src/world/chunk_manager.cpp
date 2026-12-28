@@ -400,6 +400,10 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
 
         numIndices = i_data.size();
 
+        // The ray tracer needs the triangles too
+        vertex_buffer_data = v_data;
+        index_buffer_data = i_data;
+
         glGenVertexArrays(1, &vertexArrayID);
         glBindVertexArray(vertexArrayID);
 
@@ -756,6 +760,8 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         int currentChunkX = (int)std::floor((playerPos.x + tileSpacing * 0.5f) / tileSpacing);
         int currentChunkZ = (int)std::floor((playerPos.z + tileSpacing * 0.5f) / tileSpacing);
 
+        chunksChanged = false;
+
         // Remove chunks out of range
         std::map<std::pair<int, int>, std::vector<WorldObject>>::iterator it = activeChunks.begin();
         while (it != activeChunks.end()) {
@@ -773,6 +779,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                 std::pair<int, int> key(x, z);
                 if (activeChunks.find(key) == activeChunks.end()) {
                     activeChunks[key] = generateChunk(x, z);
+                    chunksChanged = true;
                 }
             }
         }

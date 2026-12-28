@@ -113,6 +113,8 @@ struct Tube {
     GLuint vertexArrayID, vertexBufferID, indexBufferID, colorBufferID, uvBufferID, normalBufferID, textureID;
     GLuint mvpMatrixID, modelMatrixID, textureSamplerID, useTextureID, baseColorID, emissiveColorID, materialReflectivityID, programID;
     int numIndices;
+    std::vector<GLfloat> vertex_buffer_data;
+    std::vector<GLuint> index_buffer_data;
 
     void initialize(glm::vec3 pos, glm::vec3 sc, GLuint tex, GLuint prog, glm::vec3 color = glm::vec3(0.4f, 0.25f, 0.1f));
     void render(glm::mat4 cameraMatrix);
@@ -243,6 +245,7 @@ struct ChunkManager {
     float tileSpacing = 30.0f; // Matches Lab 2's 30.0f grid spacing
     int chunkRadius = 3;       // Renders a 7x7 grid around the walking character
     std::map<std::pair<int, int>, std::vector<WorldObject>> activeChunks;
+    bool chunksChanged = false;
 
     void initialize();
     float getLakeCenterX(float worldZ) const;
