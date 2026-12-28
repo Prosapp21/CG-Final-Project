@@ -290,7 +290,7 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	}
 
 	if (key == GLFW_KEY_Q && action == GLFW_PRESS)
-	{
+    {
 		playbackSpeed -= 1.0f;
 		if (playbackSpeed < 1.0f) {
 			playbackSpeed = 1.0f;

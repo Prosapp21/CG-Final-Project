@@ -9,9 +9,7 @@ extern glm::vec3 eye_center;
 extern glm::vec3 lightPosition;
 extern glm::vec3 lightIntensity;
 
-// ============================================================================
 // Skeleton (Copied from lab4_skeleton.cpp)
-// ============================================================================
 
 	void Skeleton::initialize() {
 		createSphereMesh(1.0f, 8, 8);
@@ -35,14 +33,14 @@ extern glm::vec3 lightIntensity;
 		float sectorAngle, stackAngle;
 
 		for (int i = 0; i <= stackCount; ++i) {
-			stackAngle = M_PI / 2 - i * stackStep;    // from pi/2 to -pi/2
-			xy = radius * cosf(stackAngle);           // r * cos(u)
-			z = radius * sinf(stackAngle);            // r * sin(u)
+			stackAngle = M_PI / 2 - i * stackStep;
+			xy = radius * cosf(stackAngle);
+			z = radius * sinf(stackAngle);
 
 			for (int j = 0; j <= sectorCount; ++j) {
-				sectorAngle = j * sectorStep;         // from 0 to 2pi
-				x = xy * cosf(sectorAngle);           // x = r * cos(u) * cos(v)
-				y = xy * sinf(sectorAngle);           // y = r * cos(u) * sin(v)
+				sectorAngle = j * sectorStep;
+				x = xy * cosf(sectorAngle);
+				y = xy * sinf(sectorAngle);
 
 				vertices.push_back(x);
 				vertices.push_back(y);

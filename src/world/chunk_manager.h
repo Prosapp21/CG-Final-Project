@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <tiny_gltf.h>
 #include <render/shader.h>
 
 #include <vector>

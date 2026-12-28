@@ -5,9 +5,7 @@ extern glm::vec3 eye_center;
 extern glm::vec3 lightPosition;
 extern glm::vec3 lightIntensity;
 
-// ============================================================================
 // CustomModel (Adapted from lab3_myscene.cpp for gbuffer.vert & gbuffer.frag)
-// ============================================================================
 
     bool CustomModel::loadModel(tinygltf::Model &model, const char *filename) {
         tinygltf::TinyGLTF loader;
@@ -94,7 +92,7 @@ extern glm::vec3 lightIntensity;
             PrimitiveObject primitiveObject;
             primitiveObject.vao = vao;
             primitiveObject.vbos = vbos;
-            primitiveObject.textureID = texid; // FIXED: Saving texture ID
+            primitiveObject.textureID = texid; 
             primitiveObjects.push_back(primitiveObject);
             glBindVertexArray(0);
         }
@@ -117,13 +115,10 @@ extern glm::vec3 lightIntensity;
             tinygltf::Primitive primitive = mesh.primitives[i];
             tinygltf::Material &material = model.materials[primitive.material];
 
-            // Skip the glass of the lantern, otherwise it covers the flame
             if (material.alphaMode.compare("BLEND") == 0) continue;
 
-            // The lantern has 7 meshes with one primitive each, so the mesh index gives the primitive object
             const PrimitiveObject &primitiveObject = primitiveObjects[meshIndex + i];
 
-            // Set the color of this part of the lantern. The two parts of the flame also glow by themselves
             const std::vector<double> &color = material.pbrMetallicRoughness.baseColorFactor;
             glm::vec3 emissiveColor(0.0f);
             if (material.name.compare("mat12") == 0) emissiveColor = glm::vec3(14.0f, 7.0f, 2.0f);

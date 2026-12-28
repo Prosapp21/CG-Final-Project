@@ -58,7 +58,6 @@ struct Skeleton {
 };
 
 struct MyBot {
-	// Shader variable IDs
 	GLuint mvpMatrixID;
 	GLuint modelMatrixID;
 	GLuint jointMatricesID;
@@ -71,52 +70,45 @@ struct MyBot {
 	GLuint materialReflectivityID;
 	GLuint programID;
 
-	// Place of the character in the world
 	glm::vec3 position = glm::vec3(0.0f, 0.0f, 0.0f);
-	glm::vec3 scale = glm::vec3(0.027f, 0.027f, 0.027f);	// 1.7 m tall
+	glm::vec3 scale = glm::vec3(0.027f, 0.027f, 0.027f);
 	float rotationY = 0.0f;
 
-	// Joint that holds the lantern
 	int handJointIndex = -1;
-
 	bool showSkeleton = false;
 	Skeleton skeleton;
 
 	tinygltf::Model model;
 
-	// Each VAO corresponds to each mesh primitive in the GLTF model
 	struct PrimitiveObject {
 		GLuint vao;
 		std::map<int, GLuint> vbos;
 	};
 	std::vector<PrimitiveObject> primitiveObjects;
 
-	// Skinning 
 	struct SkinObject {
-		// Transforms the geometry into the space of the respective joint
 		std::vector<glm::mat4> inverseBindMatrices;  
 
-		// Transforms the geometry following the movement of the joints
 		std::vector<glm::mat4> globalJointTransforms;
 
-		// Combined transforms
 		std::vector<glm::mat4> jointMatrices;
 	};
 	std::vector<SkinObject> skinObjects;
 
-	// Animation 
 	struct SamplerObject {
 		std::vector<float> input;
 		std::vector<glm::vec4> output;
 		int interpolation;
 	};
+
 	struct ChannelObject {
 		int sampler;
 		std::string targetPath;
 		int targetNode;
 	}; 
+
 	struct AnimationObject {
-		std::vector<SamplerObject> samplers;	// Animation data
+		std::vector<SamplerObject> samplers;
 	};
 	std::vector<AnimationObject> animationObjects;
 

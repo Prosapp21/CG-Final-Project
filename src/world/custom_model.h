@@ -17,7 +17,7 @@
 #define BUFFER_OFFSET(i) ((char *)NULL + (i))
 
 struct CustomModel {
-    // Place of the model in the world, the same variables as Box in Lab 3
+
     glm::vec3 position = glm::vec3(0.0f);
     glm::vec3 scale = glm::vec3(1.0f);
     float rotationY = 0.0f;
@@ -42,6 +42,7 @@ struct CustomModel {
     std::vector<PrimitiveObject> bindModel(tinygltf::Model &model);
     void drawMesh(const std::vector<PrimitiveObject> &primitiveObjects, tinygltf::Model &model, tinygltf::Mesh &mesh, int meshIndex);
     void drawModelNodes(const std::vector<PrimitiveObject>& primitiveObjects, tinygltf::Model &model, tinygltf::Node &node);
+
     glm::mat4 getModelMatrix() const;
     glm::vec3 getFlameWorldPosition() const;
     void render(glm::mat4 vpMatrix);
