@@ -41,6 +41,17 @@ static float viewDistance = 5.0f;
 glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
 glm::vec3 lightPosition;
 
+// The moon is far away, so it only has a direction. This is the place of the moon in sky.png
+static glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
+static glm::vec3 moonIntensity(0.25f, 0.32f, 0.45f);
+
+// Shadow mapping
+static glm::vec3 lightUp(0, 1, 0);
+static int shadowMapWidth = 4096;
+static int shadowMapHeight = 4096;
+static float depthNear = 1.0f;
+static float depthFar = 300.0f;
+
 // Animation 
 static bool playAnimation = true;
 static float playbackSpeed = 4.5f;
@@ -119,6 +130,25 @@ int main(void)
 	pipeline.initialize(windowWidth, windowHeight);
 	GLuint compositeProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/composite.frag");
 
+	// Prepare FBO for shadow depth mapping
+	GLuint depthMapFBO;
+	glGenFramebuffers(1, &depthMapFBO);
+
+	GLuint depthMap;
+	glGenTextures(1, &depthMap);
+	glBindTexture(GL_TEXTURE_2D, depthMap);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT, shadowMapWidth, shadowMapHeight, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, depthMapFBO);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthMap, 0);
+	glDrawBuffer(GL_NONE);
+	glReadBuffer(GL_NONE);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
 	// Camera setup
     glm::mat4 viewMatrix, projectionMatrix;
 	projectionMatrix = glm::perspective(glm::radians(FoV), (float)windowWidth / windowHeight, zNear, zFar);
@@ -183,13 +213,27 @@ int main(void)
 		viewMatrix = glm::lookAt(eye_center, lookat, up);
 		glm::mat4 vp = projectionMatrix * viewMatrix;
 
-		// Pass 1: G-Buffer
+		// Pass 1: Shadow Map
+		// It covers the chunks around the character and moves from chunk to chunk, so that the shadows do not flicker
+		glm::vec3 shadowCenter = glm::floor(bot.position / chunkManager.tileSpacing + 0.5f) * chunkManager.tileSpacing;
+		glm::mat4 lightProjection = glm::ortho(-120.0f, 120.0f, -75.0f, 75.0f, depthNear, depthFar);
+		glm::mat4 lightView = glm::lookAt(shadowCenter + moonDirection * 150.0f, shadowCenter, lightUp);
+		glm::mat4 lightSpaceMatrix = lightProjection * lightView;
+
+		glViewport(0, 0, shadowMapWidth, shadowMapHeight);
+		glBindFramebuffer(GL_FRAMEBUFFER, depthMapFBO);
+		glClear(GL_DEPTH_BUFFER_BIT);
+		chunkManager.render(lightSpaceMatrix, eye_center);
+		bot.render(lightSpaceMatrix);
+		lantern.render(lightSpaceMatrix);
+
+		// Pass 2: G-Buffer
 		pipeline.bindGeometryPass();
 		chunkManager.render(vp, eye_center);
 		bot.render(vp);
 		lantern.render(vp);
 
-		// Pass 2: Final Render
+		// Pass 3: Final Render
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 		glViewport(0, 0, windowWidth, windowHeight);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -204,6 +248,26 @@ int main(void)
 		glActiveTexture(GL_TEXTURE1);
 		glBindTexture(GL_TEXTURE_2D, pipeline.gAlbedo);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "gAlbedo"), 1);
+
+		// Bind the positions to Texture Unit 2
+		glActiveTexture(GL_TEXTURE2);
+		glBindTexture(GL_TEXTURE_2D, pipeline.gPosition);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "gPosition"), 2);
+
+		// Bind the normals to Texture Unit 3
+		glActiveTexture(GL_TEXTURE3);
+		glBindTexture(GL_TEXTURE_2D, pipeline.gNormalMat);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "gNormalMat"), 3);
+
+		// Bind the shadow map to Texture Unit 4
+		glActiveTexture(GL_TEXTURE4);
+		glBindTexture(GL_TEXTURE_2D, depthMap);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "shadowMap"), 4);
+
+		// Set the moonlight
+		glUniformMatrix4fv(glGetUniformLocation(compositeProgramID, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
+		glUniform3fv(glGetUniformLocation(compositeProgramID, "moonDirection"), 1, &moonDirection[0]);
+		glUniform3fv(glGetUniformLocation(compositeProgramID, "moonIntensity"), 1, &moonIntensity[0]);
 
 		pipeline.renderQuad();
 
@@ -234,6 +298,8 @@ int main(void)
 	chunkManager.cleanup();
 	pipeline.cleanup();
 	glDeleteProgram(compositeProgramID);
+	glDeleteFramebuffers(1, &depthMapFBO);
+	glDeleteTextures(1, &depthMap);
 
 	// Close OpenGL window and terminate GLFW
 	glfwTerminate();
