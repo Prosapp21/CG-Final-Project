@@ -589,8 +589,8 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
        glBindVertexArray(vertexArrayID);
 
        glEnableVertexAttribArray(0); glBindBuffer(GL_ARRAY_BUFFER, vertexBufferID); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
-       glEnableVertexAttribArray(1); glBindBuffer(GL_ARRAY_BUFFER, colorBufferID); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, 0);
-       glEnableVertexAttribArray(2); glBindBuffer(GL_ARRAY_BUFFER, uvBufferID); glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, 0);
+       glEnableVertexAttribArray(1); glBindBuffer(GL_ARRAY_BUFFER, colorBufferID); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, 0);
+       glEnableVertexAttribArray(2); glBindBuffer(GL_ARRAY_BUFFER, uvBufferID); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 0, 0);
 
        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBufferID);
 

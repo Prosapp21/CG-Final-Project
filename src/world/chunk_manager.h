@@ -162,7 +162,7 @@ struct Pyramid {
     };
 
     GLuint index_buffer_data[18] = {
-        0,1,2, 3,4,5, 6,7,8, 9,10,11, 12,13,14, 15,16,17
+        0,1,2, 3,4,5, 6,7,8, 9,10,11, 12,14,13, 15,17,16
     };
 
     void initialize(glm::vec3 pos, glm::vec3 sc, GLuint tex, GLuint prog);
