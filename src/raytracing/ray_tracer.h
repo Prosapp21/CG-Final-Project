@@ -30,20 +30,18 @@ struct Texture {
 	std::vector<glm::u8vec3> pixels;
 };
 
-// Bounding Volume Hierarchy: a tree of boxes with the triangles inside.
-// A ray that misses a box misses everything in it, so only a few triangles have to be tested
 struct BVH {
 	struct Node {
 		glm::vec3 boxMin, boxMax;
-		int left, right;	// The two smaller boxes inside this one
-		int first, count;	// The triangles inside this one, count is 0 if it has smaller boxes
+		int left, right;
+		int first, count;
 	};
 
 	std::vector<glm::vec3> vertices;
 	std::vector<glm::vec3> colors;
 	std::vector<glm::vec2> uvs;			// The character and the lantern have no texture, only colors
 	std::vector<GLuint> textureIDs;
-	std::vector<glm::ivec3> triangles;	// The three vertices of each triangle
+	std::vector<glm::ivec3> triangles;
 	std::vector<Node> nodes;
 
 	void build();
@@ -58,23 +56,21 @@ struct BVH {
 
 struct RayTracer {
 	int raysPerPixel = 4;
-	float lightRadius = 0.08f;	// The light is a sphere, about as big as the glass of the lantern
-	float lightRange = 30.0f;	// Further away the light is too weak to see its shadows
+	float lightRadius = 0.08f;
+	float lightRange = 30.0f;
 	std::vector<glm::vec3> lightPoints;
 
-	BVH world;		// Trees and rocks
+	BVH world;
 	BVH character;
 	BVH lantern;
 	BVH sky;
 	std::map<GLuint, Texture> textures;
 
-	// The mesh of the character, the same data as in skinned_gbuffer.vert
 	std::vector<glm::vec3> vertexPositions;
 	std::vector<glm::u8vec4> vertexJoints;
 	std::vector<glm::vec4> vertexWeights;
 	std::vector<glm::vec3> lanternPositions;
 
-	// The positions and normals of the G-Buffer, and the ray traced image
 	std::vector<glm::vec4> positions;
 	std::vector<glm::vec4> normals;
 	std::vector<glm::vec4> pixels;

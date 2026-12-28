@@ -246,7 +246,7 @@ struct ChunkManager {
     float tileSpacing = 30.0f; // Matches Lab 2's 30.0f grid spacing
     int chunkRadius = 3;       // Renders a 7x7 grid around the walking character
     std::map<std::pair<int, int>, std::vector<WorldObject>> activeChunks;
-    bool chunksChanged = false; // True in the frames with new chunks
+    bool chunksChanged = false;
 
     void initialize();
     float getLakeCenterX(float worldZ) const;

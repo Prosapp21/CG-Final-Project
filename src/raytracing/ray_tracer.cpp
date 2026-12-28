@@ -3,16 +3,11 @@
 #include <algorithm>
 #include <thread>
 
-// The ray triangle intersection, the soft shadows and the reflections are from the ray tracing lecture
-
-// The camera and the lights, defined in main.cpp
 extern glm::vec3 eye_center;
 extern glm::vec3 lightPosition;
 extern glm::vec3 lightIntensity;
 extern glm::vec3 moonDirection;
 extern glm::vec3 moonIntensity;
-
-// BVH
 
 void BVH::build() {
 	nodes.clear();
@@ -29,7 +24,6 @@ int BVH::buildNode(int first, int count) {
 	nodes.push_back(node);
 
 	if (count > 4) {
-		// Split the longest side of the box, with half of the triangles on each side
 		glm::vec3 size = node.boxMax - node.boxMin;
 		int axis = 0;
 		if (size.y > size[axis]) axis = 1;
@@ -64,8 +58,6 @@ void BVH::computeBox(Node &node) {
 	}
 }
 
-// When the triangles have moved, the tree stays the same and only the boxes change.
-// The smaller boxes are later in the list than the box around them, so go backwards
 void BVH::updateBoxes() {
 	for (int i = (int)nodes.size() - 1; i >= 0; --i) {
 		Node &node = nodes[i];
@@ -90,7 +82,6 @@ bool BVH::intersectBox(const Ray &ray, const Node &node, float maxDistance) cons
 	return tEnter <= tLeave;
 }
 
-// Ray plane intersection, and then the barycentric coordinates to test if the point is inside the triangle
 bool BVH::intersectTriangle(const Ray &ray, const glm::ivec3 &triangle, Hit &hit) const {
 	glm::vec3 A = vertices[triangle.x];
 	glm::vec3 B = vertices[triangle.y];
@@ -153,7 +144,6 @@ bool BVH::intersectNearest(const Ray &ray, Hit &hit, int nodeIndex) const {
 
 // Ray tracer
 
-// Find the data of an accessor, in the same way as prepareSkinning of Lab 4
 static const unsigned char *getData(const tinygltf::Model &model, int accessorIndex) {
 	const tinygltf::Accessor &accessor = model.accessors[accessorIndex];
 	const tinygltf::BufferView &bufferView = model.bufferViews[accessor.bufferView];
@@ -162,7 +152,6 @@ static const unsigned char *getData(const tinygltf::Model &model, int accessorIn
 }
 
 void RayTracer::initialize(const MyBot &bot, const CustomModel &lamp, const ChunkManager &chunkManager) {
-	// Random points inside the light, 16 different sets of them
 	for (int i = 0; i < 16 * raysPerPixel; ++i) {
 		lightPoints.push_back(glm::ballRand(lightRadius));
 	}
@@ -272,7 +261,6 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
 
 	for (auto &chunk : chunkManager.activeChunks) {
 		for (const WorldObject &obj : chunk.second) {
-			// The ground and ice tiles are below everything else, so they cannot cast a shadow or show in the ice
 			if (obj.position.y < 0.0f) continue;
 
 			glm::mat4 modelMatrix = glm::mat4(1.0f);
@@ -291,7 +279,6 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
 	world.build();
 }
 
-// Linear blend skinning on the CPU, the same as in skinned_gbuffer.vert
 void RayTracer::updateCharacter(const MyBot &bot) {
 	const std::vector<glm::mat4> &jointMatrices = bot.skinObjects[0].jointMatrices;
 	glm::mat4 modelMatrix = bot.getModelMatrix();
@@ -315,10 +302,9 @@ void RayTracer::updateLantern(const CustomModel &lamp) {
 	lantern.updateBoxes();
 }
 
-// Shoot several rays to different points of the light. The result is the fraction of the rays that arrive
 float RayTracer::traceShadow(glm::vec3 position, glm::vec3 normal, int pattern) const {
 	Ray ray;
-	ray.origin = position + normal * 0.01f;	// A bit above the surface, so that the ray does not hit it
+	ray.origin = position + normal * 0.01f;
 
 	float visible = 0.0f;
 	for (int i = 0; i < raysPerPixel; ++i) {
@@ -403,10 +389,8 @@ void RayTracer::renderRows(int width, int height, int firstRow, int rowStep) {
 			glm::vec3 normal = glm::vec3(normals[y * width + x]);
 			glm::vec3 toLight = lightPosition - position;
 
-			// Only for the pixels that get light from the lantern. The sky has no normal
 			float shadow = 1.0f;
 			if (glm::dot(normal, toLight) > 0.0f && glm::length(toLight) < lightRange) {
-				// The 16 pixels in every 4x4 square use different points of the light
 				int pattern = (y % 4) * 4 + x % 4;
 				shadow = traceShadow(position, normal, pattern);
 			}
@@ -423,7 +407,6 @@ void RayTracer::renderRows(int width, int height, int firstRow, int rowStep) {
 void RayTracer::render(int width, int height) {
 	pixels.resize(width * height);
 
-	// Every thread renders some of the rows
 	int numThreads = glm::max((int)std::thread::hardware_concurrency(), 1);
 	std::vector<std::thread> threads;
 	for (int i = 0; i < numThreads; ++i) {

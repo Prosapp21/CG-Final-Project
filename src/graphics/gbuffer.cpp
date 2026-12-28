@@ -241,9 +241,6 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 		}
 	}
 
-
-
-
 	// Ray-Tracing Output Texture
 	rtWidth = width / rtDownsample;
 	rtHeight = height / rtDownsample;
