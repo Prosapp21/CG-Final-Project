@@ -186,15 +186,6 @@ struct Skybox {
 
     GLfloat color_buffer_data[72];
 
-    GLfloat normal_buffer_data[72] = {
-        0.0f, 0.0f, -1.0f,  0.0f, 0.0f, -1.0f,  0.0f, 0.0f, -1.0f,  0.0f, 0.0f, -1.0f,
-        0.0f, 0.0f,  1.0f,  0.0f, 0.0f,  1.0f,  0.0f, 0.0f,  1.0f,  0.0f, 0.0f,  1.0f,
-        1.0f, 0.0f,  0.0f,  1.0f, 0.0f,  0.0f,  1.0f, 0.0f,  0.0f,  1.0f, 0.0f,  0.0f,
-       -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,  0.0f,
-        0.0f, -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,  0.0f, -1.0f, 0.0f,
-        0.0f,  1.0f, 0.0f,  0.0f,  1.0f, 0.0f,  0.0f,  1.0f, 0.0f,  0.0f,  1.0f, 0.0f,
-    };
-
     GLfloat uv_buffer_data[48] = {
       0.252f, 0.335f,  0.498f, 0.335f,  0.498f, 0.664f,  0.252f, 0.664f,
       0.752f, 0.335f,  0.998f, 0.335f,  0.998f, 0.664f,  0.752f, 0.664f,
@@ -213,8 +204,8 @@ struct Skybox {
        20, 22, 21, 20, 23, 22,
     };
 
-    GLuint vertexArrayID, vertexBufferID, indexBufferID, colorBufferID, uvBufferID, normalBufferID, textureID;
-    GLuint mvpMatrixID, modelMatrixID, textureSamplerID, useTextureID, baseColorID, emissiveColorID, materialReflectivityID, programID;
+    GLuint vertexArrayID, vertexBufferID, indexBufferID, colorBufferID, uvBufferID, textureID;
+    GLuint mvpMatrixID,  textureSamplerID, programID;
 
     void initialize(glm::vec3 position, glm::vec3 scale, GLuint loadedProgramID);
     void render(glm::mat4 cameraMatrix);
@@ -235,6 +226,7 @@ struct WorldObject {
 
 struct ChunkManager {
     GLuint sharedProgramID;
+    GLuint skyboxProgramID;
 
     GLuint snowTextureID;
     GLuint iceTextureID;

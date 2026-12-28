@@ -25,13 +25,10 @@ GLuint LoadTextureTileBox(const char *texture_file_path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     if (img) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, img);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, img);
         glGenerateMipmap(GL_TEXTURE_2D);
     } else {
         std::cout << "Failed to load texture " << texture_file_path << std::endl;
-        unsigned char whitePixel[3] = {255, 255, 255};
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, whitePixel);
-        glGenerateMipmap(GL_TEXTURE_2D);
     }
     stbi_image_free(img);
 
@@ -53,11 +50,9 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
     if (img) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, img);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, img);
     } else {
         std::cout << "Failed to load texture " << texture_file_path << std::endl;
-        unsigned char nightPixel[3] = {15, 22, 42};
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, nightPixel);
     }
     stbi_image_free(img);
 
@@ -578,34 +573,24 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
        glBindBuffer(GL_ARRAY_BUFFER, uvBufferID);
        glBufferData(GL_ARRAY_BUFFER, sizeof(uv_buffer_data), uv_buffer_data, GL_STATIC_DRAW);
 
-       glGenBuffers(1, &normalBufferID);
-       glBindBuffer(GL_ARRAY_BUFFER, normalBufferID);
-       glBufferData(GL_ARRAY_BUFFER, sizeof(normal_buffer_data), normal_buffer_data, GL_STATIC_DRAW);
-
        glGenBuffers(1, &indexBufferID);
        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBufferID);
        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(index_buffer_data), index_buffer_data, GL_STATIC_DRAW);
 
        programID = loadedProgramID;
        mvpMatrixID = glGetUniformLocation(programID, "MVP");
-       modelMatrixID = glGetUniformLocation(programID, "Model");
 
        textureID = LoadTextureSkybox("../assets/textures/sky.png");
        textureSamplerID = glGetUniformLocation(programID, "textureSampler");
-       useTextureID = glGetUniformLocation(programID, "useTexture");
-       baseColorID = glGetUniformLocation(programID, "baseColor");
-       emissiveColorID = glGetUniformLocation(programID, "emissiveColor");
-       materialReflectivityID = glGetUniformLocation(programID, "materialReflectivity");
     }
 
     void Skybox::render(glm::mat4 cameraMatrix) {
-       glDepthMask(GL_FALSE);
        glUseProgram(programID);
        glBindVertexArray(vertexArrayID);
 
        glEnableVertexAttribArray(0); glBindBuffer(GL_ARRAY_BUFFER, vertexBufferID); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, 0);
-       glEnableVertexAttribArray(1); glBindBuffer(GL_ARRAY_BUFFER, uvBufferID); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, 0);
-       glEnableVertexAttribArray(2); glBindBuffer(GL_ARRAY_BUFFER, normalBufferID); glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, 0);
+       glEnableVertexAttribArray(1); glBindBuffer(GL_ARRAY_BUFFER, colorBufferID); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0, 0);
+       glEnableVertexAttribArray(2); glBindBuffer(GL_ARRAY_BUFFER, uvBufferID); glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, 0);
 
        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBufferID);
 
@@ -615,14 +600,6 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
 
        glm::mat4 mvp = cameraMatrix * modelMatrix;
        glUniformMatrix4fv(mvpMatrixID, 1, GL_FALSE, &mvp[0][0]);
-       glUniformMatrix4fv(modelMatrixID, 1, GL_FALSE, &modelMatrix[0][0]);
-
-       glm::vec3 skyTint(0.15f, 0.22f, 0.38f);
-       glm::vec3 skyAmbient(0.02f, 0.04f, 0.08f);
-       glUniform1i(useTextureID, 1);
-       glUniform3fv(baseColorID, 1, &skyTint[0]);
-       glUniform3fv(emissiveColorID, 1, &skyAmbient[0]);
-       glUniform1f(materialReflectivityID, 0.0f);
 
        glActiveTexture(GL_TEXTURE0);
        glBindTexture(GL_TEXTURE_2D, textureID);
@@ -631,30 +608,30 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, (void*)0);
 
        glDisableVertexAttribArray(0); glDisableVertexAttribArray(1); glDisableVertexAttribArray(2);
-       glDepthMask(GL_TRUE);
     }
 
     void Skybox::cleanup() {
        glDeleteBuffers(1, &vertexBufferID); glDeleteBuffers(1, &colorBufferID); glDeleteBuffers(1, &uvBufferID);
-       glDeleteBuffers(1, &indexBufferID); glDeleteVertexArrays(1, &vertexArrayID); glDeleteBuffers(1, &normalBufferID); glDeleteTextures(1, &textureID);
+       glDeleteBuffers(1, &indexBufferID); glDeleteVertexArrays(1, &vertexArrayID); glDeleteTextures(1, &textureID);
     }
 
 // INFINITE PROCEDURAL CHUNK SYSTEM
 
     void ChunkManager::initialize() {
         sharedProgramID = LoadShadersFromFile("../src/shaders/gbuffer.vert", "../src/shaders/gbuffer.frag");
+        skyboxProgramID = LoadShadersFromFile("../src/shaders/skybox.vert", "../src/shaders/skybox.frag");   
 
         snowTextureID = LoadTextureTileBox("../assets/textures/snow.jpg");
         iceTextureID = LoadTextureTileBox("../assets/textures/ice.jpg");
         barkTextureID = LoadTextureTileBox("../assets/textures/bark.jpg");
-        leavesTextureID = LoadTextureTileBox("../assets/textures/leaves.jpg");
+        leavesTextureID = LoadTextureTileBox("../assets/textures/pine.jpg");
         stoneTextureID = LoadTextureTileBox("../assets/textures/stone.jpg");
 
         sharedBox.initialize(glm::vec3(0.0f), glm::vec3(1.0f), snowTextureID, snowTextureID, sharedProgramID, 1.0f, 1.0f);
         sharedTrunk.initialize(glm::vec3(0.0f), glm::vec3(1.0f), barkTextureID, sharedProgramID);
         sharedCanopy.initialize(glm::vec3(0.0f), glm::vec3(1.0f), leavesTextureID, sharedProgramID);
 
-        skybox.initialize(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(500.0f, 500.0f, 500.0f), sharedProgramID);
+        skybox.initialize(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(500.0f, 500.0f, 500.0f), skyboxProgramID);
 
         update(glm::vec3(0.0f, 0.0f, 0.0f));
     }
@@ -726,7 +703,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                     trunk.rotationY = 0.0f;
                     trunk.facadeTextureID = barkTextureID;
                     trunk.roofTextureID = barkTextureID;
-                    trunk.baseColor = glm::vec3(0.45f, 0.30f, 0.18f);
+                    trunk.baseColor = glm::vec3(1.0f, 0.90f, 0.80f);
                     trunk.reflectivity = 0.0f;
                     objects.push_back(trunk);
 
@@ -749,7 +726,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                     canopyTop.rotationY = canopyBottom.rotationY + 45.0f;
                     canopyTop.facadeTextureID = leavesTextureID;
                     canopyTop.roofTextureID = leavesTextureID;
-                    canopyTop.baseColor = glm::vec3(0.75f, 0.85f, 0.84f);
+                    canopyTop.baseColor = glm::vec3(1.0f, 1.0f, 1.0f);
                     canopyTop.reflectivity = 0.0f;
                     objects.push_back(canopyTop);
                 } else if (emptyChance < 0.78f) {
@@ -881,6 +858,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         sharedCanopy.cleanup();
 
         glDeleteProgram(sharedProgramID);
+        glDeleteProgram(skyboxProgramID);
         glDeleteTextures(1, &snowTextureID);
         glDeleteTextures(1, &iceTextureID);
         glDeleteTextures(1, &barkTextureID);
