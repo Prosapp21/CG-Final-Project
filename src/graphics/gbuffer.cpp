@@ -1,5 +1,6 @@
 #include "graphics/gbuffer.h"
 
+#include <render/shader.h>
 #include <stb_image_write.h>
 #include <iostream>
 #include <random>
@@ -182,7 +183,6 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 
 
 
-	// Prepare Composite HDR & Bloom Ping-Pong FBOs
 	glGenFramebuffers(1, &compositeFBO);
 	glBindFramebuffer(GL_FRAMEBUFFER, compositeFBO);
 
@@ -201,45 +201,29 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 		return false;
 	}
 
-	int bloomW = width / 2;
-	int bloomH = height / 2;
+	glGenFramebuffers(2, bloomFBO);
+	glGenTextures(2, bloomTex);
 
-	glGenFramebuffers(1, &bloomBrightFBO);
-	glBindFramebuffer(GL_FRAMEBUFFER, bloomBrightFBO);
-
-	glGenTextures(1, &bloomBrightTex);
-	glBindTexture(GL_TEXTURE_2D, bloomBrightTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, bloomW, bloomH, 0, GL_RGBA, GL_FLOAT, NULL);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomBrightTex, 0);
-
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		std::cerr << "ERROR: Bloom Bright Framebuffer is not complete!" << std::endl;
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		return false;
-	}
-
-	glGenFramebuffers(2, pingpongFBO);
-	glGenTextures(2, pingpongColorTex);
 	for (int i = 0; i < 2; ++i) {
-		glBindFramebuffer(GL_FRAMEBUFFER, pingpongFBO[i]);
-		glBindTexture(GL_TEXTURE_2D, pingpongColorTex[i]);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, bloomW, bloomH, 0, GL_RGBA, GL_FLOAT, NULL);
+		glBindFramebuffer(GL_FRAMEBUFFER, bloomFBO[i]);
+		glBindTexture(GL_TEXTURE_2D, bloomTex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width / 2, height / 2, 0, GL_RGBA, GL_FLOAT, NULL);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pingpongColorTex[i], 0);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTex[i], 0);
 
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-			std::cerr << "ERROR: Bloom Ping-Pong Framebuffer " << i << " is not complete!" << std::endl;
+			std::cerr << "ERROR: Bloom Framebuffer is not complete!" << std::endl;
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
 			return false;
 		}
 	}
+
+	// Create and compile our GLSL programs from the shaders
+	brightProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/bloom_bright.frag");
+	blurProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/bloom_blur.frag");
 
 	// Ray-Tracing Output Texture
 	rtWidth = width / rtDownsample;
@@ -332,6 +316,48 @@ void RenderPipeline::renderQuad() {
 	glBindVertexArray(0);
 }
 
+// Bloom: a glow around everything that is too bright for the screen
+void RenderPipeline::renderBloom() {
+	glActiveTexture(GL_TEXTURE0);
+
+	// Keep only the bright light of the image
+	glBindFramebuffer(GL_FRAMEBUFFER, bloomFBO[0]);
+	glViewport(0, 0, width / 2, height / 2);
+	glUseProgram(brightProgramID);
+	glBindTexture(GL_TEXTURE_2D, compositeHDRTex);
+	glUniform1i(glGetUniformLocation(brightProgramID, "textureSampler"), 0);
+	renderQuad();
+
+	glUseProgram(blurProgramID);
+	glUniform1i(glGetUniformLocation(blurProgramID, "textureSampler"), 0);
+	GLuint directionID = glGetUniformLocation(blurProgramID, "direction");
+
+	// Blur it three times, each time three times wider than before
+	for (int distance = 1; distance <= 9; distance *= 3) {
+
+		// Horizontal blur
+		glBindFramebuffer(GL_FRAMEBUFFER, bloomFBO[1]);
+		glViewport(0, 0, width / 2, height / 2);
+		glBindTexture(GL_TEXTURE_2D, bloomTex[0]);
+		glUniform2f(directionID, distance, 0);
+		renderQuad();
+
+		// Vertical blur
+		glBindFramebuffer(GL_FRAMEBUFFER, bloomFBO[0]);
+		glBindTexture(GL_TEXTURE_2D, bloomTex[1]);
+		glUniform2f(directionID, 0, distance);
+		renderQuad();
+
+		// The same vertical blur again, but added to the full size image
+		glBindFramebuffer(GL_FRAMEBUFFER, compositeFBO);
+		glViewport(0, 0, width, height);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE);
+		renderQuad();
+		glDisable(GL_BLEND);
+	}
+}
+
 // Verbatim depth 
 void RenderPipeline::saveDepthTexture(GLuint fbo, std::string filename) {
 	int channels = 3;
@@ -387,10 +413,10 @@ void RenderPipeline::cleanup() {
 
 	glDeleteFramebuffers(1, &compositeFBO);
 	glDeleteTextures(1, &compositeHDRTex);
-	glDeleteFramebuffers(1, &bloomBrightFBO);
-	glDeleteTextures(1, &bloomBrightTex);
-	glDeleteFramebuffers(2, pingpongFBO);
-	glDeleteTextures(2, pingpongColorTex);
+	glDeleteFramebuffers(2, bloomFBO);
+	glDeleteTextures(2, bloomTex);
+	glDeleteProgram(brightProgramID);
+	glDeleteProgram(blurProgramID);
 
 	glDeleteTextures(1, &rayTracedTex);
 }

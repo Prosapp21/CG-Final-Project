@@ -39,7 +39,7 @@ static float viewPolar = 1.4f;
 static float viewDistance = 5.0f;
 
 // Lighting, the light is the flame of the lantern
-glm::vec3 lightIntensity(12.0f, 6.5f, 2.5f);
+glm::vec3 lightIntensity(5.0f, 2.7f, 1.0f);
 glm::vec3 lightPosition;
 
 glm::vec3 moonDirection = glm::normalize(glm::vec3(-0.45f, 0.38f, -0.75f));
@@ -53,6 +53,9 @@ static float depthFar = 300.0f;
 
 // Ray tracing
 static bool rayTracing = true;
+
+//Bloom
+static bool bloom = true;
 
 // Animation 
 static bool playAnimation = true;
@@ -131,6 +134,7 @@ int main(void)
 	RenderPipeline pipeline;
 	pipeline.initialize(windowWidth, windowHeight);
 	GLuint compositeProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/composite.frag");
+	GLuint toneMappingProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/tone_mapping.frag");
 
 	// The ray tracer for the soft shadows of the lantern
 	RayTracer rayTracer;
@@ -247,9 +251,10 @@ int main(void)
 			rayTracer.render(pipeline.rtWidth, pipeline.rtHeight);
 			pipeline.uploadRayTracedBuffer(rayTracer.pixels);
 		}
+		
 
-		// Pass 4: Final Render
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		// Pass 4: Light
+		glBindFramebuffer(GL_FRAMEBUFFER, pipeline.compositeFBO);
 		glViewport(0, 0, windowWidth, windowHeight);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		glUseProgram(compositeProgramID);
@@ -292,6 +297,24 @@ int main(void)
 
 		pipeline.renderQuad();
 
+		// Pass 5: Bloom
+		if (bloom) {
+			pipeline.renderBloom();
+		}
+
+		// Pass 6: Final rendering with tone mapping and gamma correction
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glViewport(0, 0, windowWidth, windowHeight);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glUseProgram(toneMappingProgramID);
+
+		//bind theimage to Texture Unit 0
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, pipeline.compositeHDRTex);
+		glUniform1i(glGetUniformLocation(toneMappingProgramID, "textureSampler"), 0);
+
+		pipeline.renderQuad();
+
 		// FPS tracking 
 		// Count number of frames over a few seconds and take average
 		frames++;
@@ -319,6 +342,7 @@ int main(void)
 	chunkManager.cleanup();
 	pipeline.cleanup();
 	glDeleteProgram(compositeProgramID);
+	glDeleteProgram(toneMappingProgramID);
 	glDeleteFramebuffers(1, &depthMapFBO);
 	glDeleteTextures(1, &depthMap);
 
@@ -391,6 +415,11 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	// Ray tracing on and off
 	if (key == GLFW_KEY_T && action == GLFW_PRESS) {
 		rayTracing = !rayTracing;
+	}
+
+	// Bloom on and off
+	if (key == GLFW_KEY_B && action == GLFW_PRESS) {
+		bloom = !bloom;
 	}
 
 	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)

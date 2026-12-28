@@ -1,6 +1,6 @@
 #version 330 core
 
-// The shadow, The tone mapping and gamma correction are from myscene.frag of Lab 3
+// The shadow is from myscene.frag of Lab 3
 
 in vec2 uv;
 
@@ -84,7 +84,5 @@ void main() {
     float reflectivity = texture(gNormalMat, uv).a;
     if (rayTracing && reflectivity > 0.0) linearColor = mix(linearColor, sampleRayTraced(worldPosition, N, 2).rgb, reflectivity);
 
-    vec3 toneMapped = linearColor / (linearColor + vec3(1.0));
-
-    finalColor = pow(toneMapped, vec3(1.0 / 2.2));
+    finalColor = linearColor;
 }
