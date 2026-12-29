@@ -648,7 +648,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
     }
 
     float ChunkManager::hashChance(int x, int z, int seed) const {
-        unsigned int h = (unsigned int)(x * 374761393) + (unsigned int)(z * 668265263) + (unsigned int)(seed * 1442695041);
+        unsigned int h = (unsigned int)x * 374761393u + (unsigned int)z * 668265263u + (unsigned int)seed * 1442695041u;
         h = (h ^ (h >> 13)) * 1274126177u;
         h = h ^ (h >> 16);
         return (float)(h & 0x00FFFFFF) / (float)0x01000000;
