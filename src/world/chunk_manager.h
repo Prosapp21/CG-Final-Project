@@ -8,6 +8,8 @@
 #include <tiny_gltf.h>
 #include <render/shader.h>
 
+#include "world/custom_model.h"
+
 #include <vector>
 #include <map>
 #include <utility>
@@ -217,7 +219,7 @@ struct Skybox {
 
 // Lightweight instance transform referencing the shared Building, Tube, and Pyramid meshes
 struct WorldObject {
-    int type; // 0 = Building (snow/ice/rock), 1 = Tube (trunk), 2 = Pyramid (canopy)
+    int type; // 0 = Building (snow/ice), 1 = Tube (trunk), 2 = Pyramid (canopy), 3 = rock model, 4 = bush model
     glm::vec3 position;
     glm::vec3 scale;
     float rotationY;
@@ -241,6 +243,8 @@ struct ChunkManager {
     Building sharedBox;
     Tube sharedTrunk;
     Pyramid sharedCanopy;
+    CustomModel sharedRock;
+    CustomModel sharedBush;
     Skybox skybox;
 
     float tileSpacing = 30.0f; // Matches Lab 2's 30.0f grid spacing
