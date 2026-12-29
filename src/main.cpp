@@ -10,6 +10,7 @@
 #include "animation/skinned_character.h"
 #include "world/chunk_manager.h"
 #include "world/custom_model.h"
+#include "world/snow.h"
 #include "raytracing/ray_tracer.h"
 
 #include <vector>
@@ -59,6 +60,9 @@ static bool bloom = true;
 
 // Ambient occlusion: 0 = off, 1 = on, 2 = show only the occlusion
 static int ambientOcclusion = 1;
+
+// Falling snow
+static bool snowing = true;
 
 // Fog, 0 = off
 float fogDensity = 0.015f;
@@ -136,6 +140,10 @@ int main(void)
 	ChunkManager chunkManager;
 	chunkManager.initialize();
 
+	// The falling snow
+	Snow snow;
+	snow.initialize();
+
 	// The G-Buffer, and the shaders that draw it on the screen
 	RenderPipeline pipeline;
 	pipeline.initialize(windowWidth, windowHeight);
@@ -207,6 +215,8 @@ int main(void)
 			// Change smoothly between standing (0) and walking (1)
 			bot.walkAmount = glm::mix(bot.walkAmount, glm::abs(direction), glm::min(8.0f * deltaTime, 1.0f));
 			bot.update(time);
+
+			snow.time += deltaTime;
 		}
 
 		// Create new chunks around the character and delete the ones far away
@@ -316,6 +326,11 @@ int main(void)
 
 		pipeline.renderQuad();
 
+		// The falling snow, on top of the image
+		if (snowing && ambientOcclusion != 2) {
+			snow.render(vp, pipeline.gPosition);
+		}
+
 		// Pass 5: Bloom
 		if (bloom) {
 			pipeline.renderBloom();
@@ -359,6 +374,7 @@ int main(void)
 	bot.cleanup();
 	lantern.cleanup();
 	chunkManager.cleanup();
+	snow.cleanup();
 	pipeline.cleanup();
 	glDeleteProgram(compositeProgramID);
 	glDeleteProgram(toneMappingProgramID);
@@ -444,6 +460,11 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	// Ambient occlusion: on, show only the occlusion, off
 	if (key == GLFW_KEY_O && action == GLFW_PRESS) {
 		ambientOcclusion = (ambientOcclusion + 1) % 3;
+	}
+
+	// Snow on and off
+	if (key == GLFW_KEY_N && action == GLFW_PRESS) {
+		snowing = !snowing;
 	}
 
 	// Fog on and off
