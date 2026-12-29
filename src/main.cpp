@@ -57,6 +57,9 @@ static bool rayTracing = true;
 //Bloom
 static bool bloom = true;
 
+// Ambient occlusion: 0 = off, 1 = on, 2 = show only the occlusion
+static int ambientOcclusion = 1;
+
 // Animation 
 static bool playAnimation = true;
 static float playbackSpeed = 4.5f;
@@ -243,6 +246,10 @@ int main(void)
 		bot.render(vp);
 		lantern.render(vp);
 
+		if (ambientOcclusion != 0) {
+			pipeline.renderSSAO(projectionMatrix);
+		}
+
 		// Pass 3: Ray Tracing
 		if (rayTracing) {
 			pipeline.readGBufferForRayTracing(rayTracer.positions, rayTracer.normals);
@@ -289,6 +296,12 @@ int main(void)
 		glBindTexture(GL_TEXTURE_2D, pipeline.rayTracedTex);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "rayTracedTex"), 5);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "rayTracing"), rayTracing);
+
+		// Bind the ambient occlusion to Texture Unit 6
+		glActiveTexture(GL_TEXTURE6);
+		glBindTexture(GL_TEXTURE_2D, pipeline.ssaoTex[0]);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "ssaoTex"), 6);
+		glUniform1i(glGetUniformLocation(compositeProgramID, "ambientOcclusion"), ambientOcclusion);
 
 		// Set the moonlight
 		glUniformMatrix4fv(glGetUniformLocation(compositeProgramID, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
@@ -420,6 +433,11 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	// Bloom on and off
 	if (key == GLFW_KEY_B && action == GLFW_PRESS) {
 		bloom = !bloom;
+	}
+
+	// Ambient occlusion: on, show only the occlusion, off
+	if (key == GLFW_KEY_O && action == GLFW_PRESS) {
+		ambientOcclusion = (ambientOcclusion + 1) % 3;
 	}
 
 	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)

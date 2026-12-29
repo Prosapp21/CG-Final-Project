@@ -105,83 +105,25 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 
 
 
-	// Prepare SSAO & Bilateral Blur FBOs
-	glGenFramebuffers(1, &ssaoFBO);
-	glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO);
+	// Two images for the ambient occlusion
+	glGenFramebuffers(2, ssaoFBO);
+	glGenTextures(2, ssaoTex);
 
-	glGenTextures(1, &ssaoColorTex);
-	glBindTexture(GL_TEXTURE_2D, ssaoColorTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, width, height, 0, GL_RED, GL_FLOAT, NULL);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoColorTex, 0);
-
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		std::cerr << "ERROR: SSAO Framebuffer is not complete!" << std::endl;
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		return false;
+	for (int i = 0; i < 2; ++i) {
+		glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO[i]);
+		glBindTexture(GL_TEXTURE_2D, ssaoTex[i]);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, width, height, 0, GL_RED, GL_FLOAT, NULL);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoTex[i], 0);
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+			std::cerr << "ERROR: SSAO Framebuffer is not complete!" << std::endl;
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+			return false;
+		}
 	}
-
-	glGenFramebuffers(1, &ssaoBlurFBO);
-	glBindFramebuffer(GL_FRAMEBUFFER, ssaoBlurFBO);
-
-	glGenTextures(1, &ssaoBlurTex);
-	glBindTexture(GL_TEXTURE_2D, ssaoBlurTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, width, height, 0, GL_RED, GL_FLOAT, NULL);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoBlurTex, 0);
-
-	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-		std::cerr << "ERROR: SSAO Blur Framebuffer is not complete!" << std::endl;
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		return false;
-	}
-
-	// Deterministic 64-sample hemisphere kernel + 4x4 noise texture
-	std::mt19937 rng(44052);
-	std::uniform_real_distribution<float> dist01(0.0f, 1.0f);
-
-	ssaoKernel.clear();
-	for (int i = 0; i < 64; ++i) {
-		glm::vec3 sample(
-			dist01(rng) * 2.0f - 1.0f,
-			dist01(rng) * 2.0f - 1.0f,
-			dist01(rng)
-		);
-		sample = glm::normalize(sample);
-		sample *= dist01(rng);
-
-		float scale = static_cast<float>(i) / 64.0f;
-		scale = 0.1f + scale * scale * 0.9f;
-		sample *= scale;
-		ssaoKernel.push_back(sample);
-	}
-
-	std::vector<glm::vec3> ssaoNoise;
-	for (int i = 0; i < 16; ++i) {
-		glm::vec3 noise(
-			dist01(rng) * 2.0f - 1.0f,
-			dist01(rng) * 2.0f - 1.0f,
-			0.0f
-		);
-		ssaoNoise.push_back(noise);
-	}
-
-	glGenTextures(1, &ssaoNoiseTex);
-	glBindTexture(GL_TEXTURE_2D, ssaoNoiseTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, 4, 4, 0, GL_RGB, GL_FLOAT, ssaoNoise.data());
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-
-
-
 
 	glGenFramebuffers(1, &compositeFBO);
 	glBindFramebuffer(GL_FRAMEBUFFER, compositeFBO);
@@ -222,6 +164,8 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 	}
 
 	// Create and compile our GLSL programs from the shaders
+	ssaoProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/ssao.frag");
+	ssaoBlurProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/ssao_blur.frag");
 	brightProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/bloom_bright.frag");
 	blurProgramID = LoadShadersFromFile("../src/shaders/quad.vert", "../src/shaders/bloom_blur.frag");
 
@@ -316,6 +260,46 @@ void RenderPipeline::renderQuad() {
 	glBindVertexArray(0);
 }
 
+// Ambient occlusion: the part of the ambient light that reaches each pixel. The result is in ssaoTex[0]
+void RenderPipeline::renderSSAO(glm::mat4 projectionMatrix) {
+	glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO[0]);
+	glViewport(0, 0, width, height);
+	glUseProgram(ssaoProgramID);
+
+	// Bind the positions to Texture Unit 0
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, gPosition);
+	glUniform1i(glGetUniformLocation(ssaoProgramID, "gPosition"), 0);
+
+	// Bind the normals to Texture Unit 1
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, gNormalMat);
+	glUniform1i(glGetUniformLocation(ssaoProgramID, "gNormalMat"), 1);
+
+	glUniformMatrix4fv(glGetUniformLocation(ssaoProgramID, "projectionMatrix"), 1, GL_FALSE, &projectionMatrix[0][0]);
+	renderQuad();
+
+	// Blur it, with the positions and normals in the same Texture Units
+	glUseProgram(ssaoBlurProgramID);
+	glUniform1i(glGetUniformLocation(ssaoBlurProgramID, "gPosition"), 0);
+	glUniform1i(glGetUniformLocation(ssaoBlurProgramID, "gNormalMat"), 1);
+	glUniform1i(glGetUniformLocation(ssaoBlurProgramID, "textureSampler"), 2);
+	GLuint directionID = glGetUniformLocation(ssaoBlurProgramID, "direction");
+	glActiveTexture(GL_TEXTURE2);
+
+	// Horizontal blur
+	glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO[1]);
+	glBindTexture(GL_TEXTURE_2D, ssaoTex[0]);
+	glUniform2f(directionID, 1, 0);
+	renderQuad();
+
+	// Vertical blur
+	glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO[0]);
+	glBindTexture(GL_TEXTURE_2D, ssaoTex[1]);
+	glUniform2f(directionID, 0, 1);
+	renderQuad();
+}
+
 // Bloom: a glow around everything that is too bright for the screen
 void RenderPipeline::renderBloom() {
 	glActiveTexture(GL_TEXTURE0);
@@ -405,11 +389,10 @@ void RenderPipeline::cleanup() {
 	glDeleteTextures(1, &gAlbedo);
 	glDeleteTextures(1, &gDepth);
 
-	glDeleteFramebuffers(1, &ssaoFBO);
-	glDeleteFramebuffers(1, &ssaoBlurFBO);
-	glDeleteTextures(1, &ssaoColorTex);
-	glDeleteTextures(1, &ssaoBlurTex);
-	glDeleteTextures(1, &ssaoNoiseTex);
+	glDeleteFramebuffers(2, ssaoFBO);
+	glDeleteTextures(2, ssaoTex);
+	glDeleteProgram(ssaoProgramID);
+	glDeleteProgram(ssaoBlurProgramID);
 
 	glDeleteFramebuffers(1, &compositeFBO);
 	glDeleteTextures(1, &compositeHDRTex);
