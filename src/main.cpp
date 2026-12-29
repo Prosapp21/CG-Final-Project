@@ -69,7 +69,7 @@ float fogDensity = 0.015f;
 
 // Animation 
 static bool playAnimation = true;
-static float playbackSpeed = 4.5f;
+static float playbackSpeed = 5.5f;
 static float loopStart = 21.27f;	// The part of the animation that is a clean loop
 static float loopEnd = 33.6f;
 
@@ -78,7 +78,7 @@ static bool moveForward = false;
 static bool moveBackward = false;
 static bool turnLeft = false;
 static bool turnRight = false;
-static float walkSpeed = 0.4f;		// Meters per second of animation, so that the feet do not slide
+static float walkSpeed = 0.52f;		// Meters per second of animation, so that the feet do not slide
 static float turnSpeed = 100.0f;	// Degrees per second
 
 // main() is adapted from lab4_character.cpp, the two render passes are from lab3_myscene.cpp,
