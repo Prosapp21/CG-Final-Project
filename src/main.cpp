@@ -246,8 +246,9 @@ int main(void)
 		bot.render(vp);
 		lantern.render(vp);
 
-		// Ambient occlusion from the G-Buffer
-		if (ambientOcclusion != 0) pipeline.renderSSAO(projectionMatrix);
+		if (ambientOcclusion != 0) {
+			pipeline.renderSSAO(projectionMatrix);
+		}
 
 		// Pass 3: Ray Tracing
 		if (rayTracing) {

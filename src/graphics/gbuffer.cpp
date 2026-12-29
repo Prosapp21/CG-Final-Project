@@ -3,6 +3,7 @@
 #include <render/shader.h>
 #include <stb_image_write.h>
 #include <iostream>
+#include <random>
 #include <cstring>
 
 bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
@@ -107,6 +108,7 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 	// Two images for the ambient occlusion
 	glGenFramebuffers(2, ssaoFBO);
 	glGenTextures(2, ssaoTex);
+
 	for (int i = 0; i < 2; ++i) {
 		glBindFramebuffer(GL_FRAMEBUFFER, ssaoFBO[i]);
 		glBindTexture(GL_TEXTURE_2D, ssaoTex[i]);
@@ -116,7 +118,6 @@ bool RenderPipeline::initialize(int fbWidth, int fbHeight, int rtDownsample) {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, ssaoTex[i], 0);
-
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
 			std::cerr << "ERROR: SSAO Framebuffer is not complete!" << std::endl;
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);

@@ -87,8 +87,7 @@ void main() {
 
     float reflectivity = texture(gNormalMat, uv).a;
     if (rayTracing && reflectivity > 0.0) linearColor = mix(linearColor, sampleRayTraced(worldPosition, N, 2).rgb, reflectivity);
-
-    if (ambientOcclusion == 2) linearColor = vec3(texture(ssaoTex, uv).r);
+    if(ambientOcclusion == 2) linearColor = vec3(texture(ssaoTex, uv).r);
 
     finalColor = linearColor;
 }
