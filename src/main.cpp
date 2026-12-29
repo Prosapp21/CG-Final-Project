@@ -10,6 +10,7 @@
 #include "animation/skinned_character.h"
 #include "world/chunk_manager.h"
 #include "world/custom_model.h"
+#include "world/snow.h"
 #include "raytracing/ray_tracer.h"
 
 #include <vector>
@@ -60,9 +61,15 @@ static bool bloom = true;
 // Ambient occlusion: 0 = off, 1 = on, 2 = show only the occlusion
 static int ambientOcclusion = 1;
 
+// Falling snow
+static bool snowing = true;
+
+// Fog, 0 = off
+float fogDensity = 0.015f;
+
 // Animation 
 static bool playAnimation = true;
-static float playbackSpeed = 4.5f;
+static float playbackSpeed = 5.5f;
 static float loopStart = 21.27f;	// The part of the animation that is a clean loop
 static float loopEnd = 33.6f;
 
@@ -71,7 +78,7 @@ static bool moveForward = false;
 static bool moveBackward = false;
 static bool turnLeft = false;
 static bool turnRight = false;
-static float walkSpeed = 0.4f;		// Meters per second of animation, so that the feet do not slide
+static float walkSpeed = 0.52f;
 static float turnSpeed = 100.0f;	// Degrees per second
 
 // main() is adapted from lab4_character.cpp, the two render passes are from lab3_myscene.cpp,
@@ -132,6 +139,11 @@ int main(void)
 	// The endless forest with the frozen lake
 	ChunkManager chunkManager;
 	chunkManager.initialize();
+
+	// The falling snow
+	Snow snow;
+	snow.initialize();
+
 
 	// The G-Buffer, and the shaders that draw it on the screen
 	RenderPipeline pipeline;
@@ -204,6 +216,8 @@ int main(void)
 			// Change smoothly between standing (0) and walking (1)
 			bot.walkAmount = glm::mix(bot.walkAmount, glm::abs(direction), glm::min(8.0f * deltaTime, 1.0f));
 			bot.update(time);
+
+			snow.time += deltaTime;
 		}
 
 		// Create new chunks around the character and delete the ones far away
@@ -303,12 +317,20 @@ int main(void)
 		glUniform1i(glGetUniformLocation(compositeProgramID, "ssaoTex"), 6);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "ambientOcclusion"), ambientOcclusion);
 
+		// Set the fog
+		glUniform1f(glGetUniformLocation(compositeProgramID, "fogDensity"), fogDensity);
+
 		// Set the moonlight
 		glUniformMatrix4fv(glGetUniformLocation(compositeProgramID, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
 		glUniform3fv(glGetUniformLocation(compositeProgramID, "moonDirection"), 1, &moonDirection[0]);
 		glUniform3fv(glGetUniformLocation(compositeProgramID, "moonIntensity"), 1, &moonIntensity[0]);
 
 		pipeline.renderQuad();
+
+		// The falling snow, on top of the image
+		if (snowing && ambientOcclusion != 2) {
+			snow.render(vp, pipeline.gPosition);
+		}
 
 		// Pass 5: Bloom
 		if (bloom) {
@@ -346,13 +368,14 @@ int main(void)
 		glfwSwapBuffers(window);
 		glfwPollEvents();
 
-	} // Check if the ESC key was pressed or the window was closed
+	}
 	while (!glfwWindowShouldClose(window));
 
 	// Clean up
 	bot.cleanup();
 	lantern.cleanup();
 	chunkManager.cleanup();
+	snow.cleanup();
 	pipeline.cleanup();
 	glDeleteProgram(compositeProgramID);
 	glDeleteProgram(toneMappingProgramID);
@@ -438,6 +461,16 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	// Ambient occlusion: on, show only the occlusion, off
 	if (key == GLFW_KEY_O && action == GLFW_PRESS) {
 		ambientOcclusion = (ambientOcclusion + 1) % 3;
+	}
+
+	// Snow on and off
+	if (key == GLFW_KEY_N && action == GLFW_PRESS) {
+		snowing = !snowing;
+	}
+
+	// Fog on and off
+	if (key == GLFW_KEY_F && action == GLFW_PRESS) {
+		fogDensity = (fogDensity > 0.0f) ? 0.0f : 0.015f;
 	}
 
 	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)

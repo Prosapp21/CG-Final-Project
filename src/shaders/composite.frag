@@ -21,6 +21,7 @@ uniform bool rayTracing;
 
 uniform sampler2D ssaoTex;
 uniform int ambientOcclusion;
+uniform float fogDensity;
 
 float calculateShadow(vec4 fragPosLightSpace) {
     if (fragPosLightSpace.w <= 0.0) return 1.0;
@@ -86,6 +87,9 @@ void main() {
     vec3 linearColor = lampLight + moonLight + ambient;
 
     float reflectivity = texture(gNormalMat, uv).a;
+    vec3 fogColor = vec3(0.015, 0.031, 0.063);
+    float visibility = exp(-pow(fogDensity * texture(gPosition, uv).w, 4.0));
+    linearColor = mix(fogColor, linearColor, visibility);
     if (rayTracing && reflectivity > 0.0) linearColor = mix(linearColor, sampleRayTraced(worldPosition, N, 2).rgb, reflectivity);
     if(ambientOcclusion == 2) linearColor = vec3(texture(ssaoTex, uv).r);
 

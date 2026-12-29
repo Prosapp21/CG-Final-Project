@@ -635,6 +635,9 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         sharedBox.initialize(glm::vec3(0.0f), glm::vec3(1.0f), snowTextureID, snowTextureID, sharedProgramID, 1.0f, 1.0f);
         sharedTrunk.initialize(glm::vec3(0.0f), glm::vec3(1.0f), barkTextureID, sharedProgramID);
         sharedCanopy.initialize(glm::vec3(0.0f), glm::vec3(1.0f), leavesTextureID, sharedProgramID);
+        
+        sharedRock.initialize("../assets/models/rock/rock.gltf");
+        sharedBush.initialize("../assets/models/bush/bush.gltf");
 
         skybox.initialize(glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(500.0f, 500.0f, 500.0f), skyboxProgramID);
 
@@ -646,8 +649,7 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
     }
 
     float ChunkManager::hashChance(int x, int z, int seed) const {
-        unsigned int h = (unsigned int)(x * 374761393) + (unsigned int)(z * 668265263) + (unsigned int)(seed * 1442695041);
-        h = (h ^ (h >> 13)) * 1274126177u;
+        unsigned int h = (unsigned int)x * 374761393u + (unsigned int)z * 668265263u + (unsigned int)seed * 1442695041u;        h = (h ^ (h >> 13)) * 1274126177u;
         h = h ^ (h >> 16);
         return (float)(h & 0x00FFFFFF) / (float)0x01000000;
     }
@@ -735,21 +737,25 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                     canopyTop.reflectivity = 0.0f;
                     objects.push_back(canopyTop);
                 } else if (emptyChance < 0.78f) {
-                    // Snow-covered forest rock (using Lab 2's Building box)
-                    float rx = 0.8f + hashChance(gx, gz, 66) * 1.1f;
-                    float ry = 0.5f + hashChance(gx, gz, 77) * 0.6f;
-                    float rz = 0.8f + hashChance(gx, gz, 88) * 1.1f;
+                    // Snow-covered forest rock 
+                    float rockScale = 0.8f + hashChance(gx, gz, 66) * 0.8f;
 
                     WorldObject rock;
-                    rock.type = 0;
-                    rock.position = glm::vec3(propX, ry * 0.8f, propZ);
-                    rock.scale = glm::vec3(rx, ry, rz);
+                    rock.type = 3;
+                    rock.position = glm::vec3(propX, 0.0f, propZ);
+                    rock.scale = glm::vec3(rockScale);
                     rock.rotationY = hashChance(gx, gz, 99) * 360.0f;
-                    rock.facadeTextureID = stoneTextureID;
-                    rock.roofTextureID = snowTextureID;
-                    rock.baseColor = glm::vec3(0.72f, 0.76f, 0.82f);
-                    rock.reflectivity = 0.0f;
                     objects.push_back(rock);
+                } else if (emptyChance < 0.92f) {
+                    // Snow-covered bush
+                    float bushScale = 0.6f + hashChance(gx, gz, 66) * 0.4f;
+
+                    WorldObject bush;
+                    bush.type = 4;
+                    bush.position = glm::vec3(propX, 0.0f, propZ);
+                    bush.scale = glm::vec3(bushScale);
+                    bush.rotationY = hashChance(gx, gz, 99) * 360.0f;
+                    objects.push_back(bush);
                 }
             }
         }
@@ -852,6 +858,16 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
                     sharedCanopy.baseColor = obj.baseColor;
                     sharedCanopy.reflectivity = obj.reflectivity;
                     sharedCanopy.render(vp);
+                } else if (obj.type == 3) {
+                    sharedRock.position = obj.position;
+                    sharedRock.scale = obj.scale;
+                    sharedRock.rotationY = obj.rotationY;
+                    sharedRock.render(vp);
+                } else if (obj.type == 4) {
+                    sharedBush.position = obj.position;
+                    sharedBush.scale = obj.scale;
+                    sharedBush.rotationY = obj.rotationY;
+                    sharedBush.render(vp);
                 }
             }
         }
@@ -864,6 +880,8 @@ GLuint LoadTextureSkybox(const char *texture_file_path) {
         sharedBox.cleanup();
         sharedTrunk.cleanup();
         sharedCanopy.cleanup();
+        sharedRock.cleanup();
+        sharedBush.cleanup();
 
         glDeleteProgram(sharedProgramID);
         glDeleteProgram(skyboxProgramID);

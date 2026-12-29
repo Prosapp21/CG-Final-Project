@@ -9,6 +9,8 @@ extern glm::vec3 lightIntensity;
 extern glm::vec3 moonDirection;
 extern glm::vec3 moonIntensity;
 
+extern float fogDensity;
+
 void BVH::build() {
 	nodes.clear();
 	if (triangles.size() > 0) buildNode(0, triangles.size());
@@ -236,13 +238,26 @@ void RayTracer::addMesh(BVH &bvh, const GLfloat *vertexData, const GLfloat *uvDa
 		int start = bvh.vertices.size();
 		for (int j = 0; j < 3; ++j) {
 			const GLfloat *vertex = vertexData + 3 * indexData[i + j];
-            const GLfloat *uv = uvData + 2 * indexData[i + j];
+            glm::vec2 uv(0.0f);
+			if (uvData != NULL) uv = glm::vec2(uvData[2 * indexData[i + j]], uvData[2 * indexData[i + j] + 1]);
 			bvh.vertices.push_back(glm::vec3(modelMatrix * glm::vec4(vertex[0], vertex[1], vertex[2], 1.0f)));
-            bvh.uvs.push_back(glm::vec2(uv[0], uv[1]));
+            bvh.uvs.push_back(uv);
 			bvh.colors.push_back(color);
 			bvh.textureIDs.push_back(textureID);
 		}
 		bvh.triangles.push_back(glm::ivec3(start, start + 1, start + 2));
+	}
+}
+
+// The rock and the bush have colors but no textures, so their texture is 0
+void RayTracer::addModel(BVH &bvh, const tinygltf::Model &model, glm::mat4 modelMatrix) {
+	for (const tinygltf::Mesh &mesh : model.meshes) {
+		const tinygltf::Primitive &primitive = mesh.primitives[0];
+		const std::vector<double> &color = model.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+		const GLfloat *vertexData = (const GLfloat *)getData(model, primitive.attributes.at("POSITION"));
+		const GLuint *indexData = (const GLuint *)getData(model, primitive.indices);
+		int numIndices = model.accessors[primitive.indices].count;
+		addMesh(bvh, vertexData, NULL, indexData, numIndices, 0, glm::vec3(color[0], color[1], color[2]), modelMatrix);
 	}
 }
 
@@ -272,6 +287,8 @@ void RayTracer::updateWorld(const ChunkManager &chunkManager) {
             }
 			if (obj.type == 1) addMesh(world, trunk.vertex_buffer_data.data(), trunk.uv_buffer_data.data(), trunk.index_buffer_data.data(), trunk.numIndices, obj.facadeTextureID, obj.baseColor, modelMatrix);
 			if (obj.type == 2) addMesh(world, canopy.vertex_buffer_data, canopy.uv_buffer_data, canopy.index_buffer_data, 18, obj.facadeTextureID, obj.baseColor, modelMatrix);
+            if (obj.type == 3) addModel(world, chunkManager.sharedRock.model, modelMatrix);
+            if (obj.type == 4) addModel(world, chunkManager.sharedBush.model, modelMatrix);
 		}
 	}
 	world.build();
@@ -317,14 +334,14 @@ float RayTracer::traceShadow(glm::vec3 position, glm::vec3 normal, int pattern) 
 
 glm::vec3 RayTracer::getColor(const BVH &bvh, const Hit &hit) const {
 	glm::vec3 color = bvh.colors[hit.triangle.x];
-	if (bvh.uvs.empty()) return color;
+	if (bvh.uvs.empty() || bvh.textureIDs[hit.triangle.x] == 0) return color;
 
 	glm::vec2 uv = hit.barycentric.x * bvh.uvs[hit.triangle.x] + hit.barycentric.y * bvh.uvs[hit.triangle.y] + hit.barycentric.z * bvh.uvs[hit.triangle.z];
 	const Texture &texture = textures.at(bvh.textureIDs[hit.triangle.x]);
 	int x = (int)(glm::fract(uv.x) * texture.width) % texture.width;
 	int y = (int)(glm::fract(uv.y) * texture.height) % texture.height;
 	glm::vec3 texel = glm::vec3(texture.pixels[y * texture.width + x]) / 255.0f;
-	return color * glm::pow(texel, glm::vec3(2.2f)); // From gamma to linear, OpenGL does this for GL_SRGB
+	return color * glm::pow((texel + 0.055f) / 1.055f, glm::vec3(2.4f)); // From gamma to linear, with the same formula as GL_SRGB
 }
 
 glm::vec3 RayTracer::shade(const Ray &ray, const BVH &bvh, const Hit &hit) const {
@@ -368,7 +385,14 @@ glm::vec3 RayTracer::traceReflection(glm::vec3 position, glm::vec3 normal) const
 	if (world.intersectNearest(ray, hit)) object = &world;
 	if (character.intersectNearest(ray, hit)) object = &character;
 	if (lantern.intersectNearest(ray, hit)) object = &lantern;
-	if (object != NULL) return shade(ray, *object, hit);
+
+    if (object != NULL) {
+		// The same fog as in composite.frag, for the way from the camera to the ice and from there to the object
+		glm::vec3 fogColor(0.015f, 0.031f, 0.063f);
+		float distance = glm::length(position - eye_center) + hit.distance;
+		float visibility = glm::exp(-glm::pow(fogDensity * distance, 4.0f));
+		return glm::mix(fogColor, shade(ray, *object, hit), visibility);
+	}
 
 	// No intersection, so the ray ends in the sky. The formula is from skybox.frag
 	ray.origin = glm::vec3(0.0f);

@@ -77,6 +77,7 @@ struct RayTracer {
     void loadTexture(GLuint textureID, int level);
     void addPrimitive(BVH &bvh, std::vector<glm::vec3> &positions, const tinygltf::Model &model, const tinygltf::Primitive &primitive, glm::vec3 color);
 	void addMesh(BVH &bvh, const GLfloat *vertexData, const GLfloat *uvData, const GLuint *indexData, int numIndices, GLuint textureID, glm::vec3 color, glm::mat4 modelMatrix);
+	void addModel(BVH &bvh, const tinygltf::Model &model, glm::mat4 modelMatrix);
 	void updateWorld(const ChunkManager &chunkManager);
 	void updateCharacter(const MyBot &bot);
     void updateLantern(const CustomModel &lamp);

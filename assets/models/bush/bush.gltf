@@ -1,0 +1,187 @@
+{
+  "asset": {
+    "version": "2.0",
+    "copyright": "CC0, model by Quaternius (poly.pizza)"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "bush",
+      "children": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "bush_Snow",
+      "mesh": 0
+    },
+    {
+      "name": "bush_Green",
+      "mesh": 1
+    }
+  ],
+  "meshes": [
+    {
+      "name": "bush_Snow",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1
+          },
+          "indices": 2,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "bush_Green",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 3,
+            "NORMAL": 4
+          },
+          "indices": 5,
+          "material": 1,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "Snow",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.67,
+          0.74,
+          0.86,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "Green",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.07,
+          0.122,
+          0.048,
+          1.0
+        ]
+      }
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 272,
+      "type": "VEC3",
+      "min": [
+        -1.0,
+        0.43210890889167786,
+        -0.9971668124198914
+      ],
+      "max": [
+        0.9836251735687256,
+        1.599303126335144,
+        0.9971668124198914
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 272,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5125,
+      "count": 408,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 406,
+      "type": "VEC3",
+      "min": [
+        -0.9766905307769775,
+        -0.10143641382455826,
+        -0.9758317470550537
+      ],
+      "max": [
+        1.0,
+        1.1921494007110596,
+        0.9742563962936401
+      ]
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 406,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5125,
+      "count": 606,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 3264,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 3264,
+      "byteLength": 3264,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 6528,
+      "byteLength": 1632,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 8160,
+      "byteLength": 4872,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 13032,
+      "byteLength": 4872,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 17904,
+      "byteLength": 2424,
+      "target": 34963
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "bush.bin",
+      "byteLength": 20328
+    }
+  ]
+}

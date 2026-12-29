@@ -452,6 +452,10 @@ extern glm::vec3 lightIntensity;
 				factor = 0.0f;
 			}
 
+			if (name.compare("Hips") == 0 || name.find("Leg") != std::string::npos || name.find("Foot") != std::string::npos) {
+				factor *= 1.3f;
+			}
+
 			glm::vec3 translation0 = glm::vec3(standingTransforms[i][3]);
 			glm::vec3 translation1 = glm::vec3(nodeTransforms[i][3]);
 			glm::vec3 translation = glm::mix(translation0, translation1, factor);
