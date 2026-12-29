@@ -19,6 +19,9 @@ uniform vec3 moonIntensity;
 uniform sampler2D rayTracedTex;
 uniform bool rayTracing;
 
+uniform sampler2D ssaoTex;
+uniform int ambientOcclusion;
+
 float calculateShadow(vec4 fragPosLightSpace) {
     if (fragPosLightSpace.w <= 0.0) return 1.0;
 
@@ -75,6 +78,7 @@ void main() {
     vec3 moonLight = color * moonIntensity * cosTheta * shadow;
 
     vec3 ambient = color * vec3(0.04, 0.06, 0.11);
+    if (ambientOcclusion != 0) ambient *= texture(ssaoTex, uv).r;
 
     vec3 lampLight = texture(gDirectHDR, uv).rgb;
     if (rayTracing && N != vec3(0.0)) lampLight *= sampleRayTraced(worldPosition, N, 4).a;
@@ -83,6 +87,8 @@ void main() {
 
     float reflectivity = texture(gNormalMat, uv).a;
     if (rayTracing && reflectivity > 0.0) linearColor = mix(linearColor, sampleRayTraced(worldPosition, N, 2).rgb, reflectivity);
+
+    if (ambientOcclusion == 2) linearColor = vec3(texture(ssaoTex, uv).r);
 
     finalColor = linearColor;
 }

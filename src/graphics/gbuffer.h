@@ -18,13 +18,11 @@ struct RenderPipeline {
 	GLuint gAlbedo = 0;      // GL_COLOR_ATTACHMENT3: RGB = Surface Albedo
 	GLuint gDepth = 0;       // GL_DEPTH_ATTACHMENT
 
-	// 2. Screen-Space Ambient Occlusion FBOs & Noise
-	GLuint ssaoFBO = 0;
-	GLuint ssaoBlurFBO = 0;
-	GLuint ssaoColorTex = 0;
-	GLuint ssaoBlurTex = 0;
-	GLuint ssaoNoiseTex = 0;
-	std::vector<glm::vec3> ssaoKernel;
+	// 2. Two images for the Screen-Space Ambient Occlusion
+	GLuint ssaoFBO[2] = { 0, 0 };
+	GLuint ssaoTex[2] = { 0, 0 };
+	GLuint ssaoProgramID = 0;
+	GLuint ssaoBlurProgramID = 0;
 
 	// 3. Hybrid Ray-Tracing Output Texture
 	GLuint rayTracedTex = 0;
@@ -70,6 +68,7 @@ struct RenderPipeline {
 	void readGBufferForRayTracing(std::vector<glm::vec4> &outPos, std::vector<glm::vec4> &outNormMat);
 	void uploadRayTracedBuffer(const std::vector<glm::vec4> &rtPixels);
 	void renderQuad();
+	void renderSSAO(glm::mat4 projectionMatrix);
 	void renderBloom();
 	void saveDepthTexture(GLuint fbo, std::string filename);
 	void saveScreenshot(GLuint fbo, int captureWidth, int captureHeight, std::string filename);
