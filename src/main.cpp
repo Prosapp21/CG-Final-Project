@@ -60,6 +60,9 @@ static bool bloom = true;
 // Ambient occlusion: 0 = off, 1 = on, 2 = show only the occlusion
 static int ambientOcclusion = 1;
 
+// Fog, 0 = off
+float fogDensity = 0.015f;
+
 // Animation 
 static bool playAnimation = true;
 static float playbackSpeed = 4.5f;
@@ -303,6 +306,9 @@ int main(void)
 		glUniform1i(glGetUniformLocation(compositeProgramID, "ssaoTex"), 6);
 		glUniform1i(glGetUniformLocation(compositeProgramID, "ambientOcclusion"), ambientOcclusion);
 
+		// Set the fog
+		glUniform1f(glGetUniformLocation(compositeProgramID, "fogDensity"), fogDensity);
+
 		// Set the moonlight
 		glUniformMatrix4fv(glGetUniformLocation(compositeProgramID, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
 		glUniform3fv(glGetUniformLocation(compositeProgramID, "moonDirection"), 1, &moonDirection[0]);
@@ -438,6 +444,11 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action, 
 	// Ambient occlusion: on, show only the occlusion, off
 	if (key == GLFW_KEY_O && action == GLFW_PRESS) {
 		ambientOcclusion = (ambientOcclusion + 1) % 3;
+	}
+
+	// Fog on and off
+	if (key == GLFW_KEY_F && action == GLFW_PRESS) {
+		fogDensity = (fogDensity > 0.0f) ? 0.0f : 0.015f;
 	}
 
 	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)

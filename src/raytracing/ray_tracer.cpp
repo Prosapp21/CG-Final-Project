@@ -8,6 +8,7 @@ extern glm::vec3 eye_center;
 extern glm::vec3 lightIntensity;
 extern glm::vec3 moonDirection;
 extern glm::vec3 moonIntensity;
+extern float fogDensity;
 
 void BVH::build() {
 	nodes.clear();
@@ -324,7 +325,7 @@ glm::vec3 RayTracer::getColor(const BVH &bvh, const Hit &hit) const {
 	int x = (int)(glm::fract(uv.x) * texture.width) % texture.width;
 	int y = (int)(glm::fract(uv.y) * texture.height) % texture.height;
 	glm::vec3 texel = glm::vec3(texture.pixels[y * texture.width + x]) / 255.0f;
-	return color * glm::pow(texel, glm::vec3(2.2f)); // From gamma to linear, OpenGL does this for GL_SRGB
+	return color * glm::pow((texel + 0.055f) / 1.055f, glm::vec3(2.4f)); // From gamma to linear, with the same formula as GL_SRGB
 }
 
 glm::vec3 RayTracer::shade(const Ray &ray, const BVH &bvh, const Hit &hit) const {
@@ -368,7 +369,13 @@ glm::vec3 RayTracer::traceReflection(glm::vec3 position, glm::vec3 normal) const
 	if (world.intersectNearest(ray, hit)) object = &world;
 	if (character.intersectNearest(ray, hit)) object = &character;
 	if (lantern.intersectNearest(ray, hit)) object = &lantern;
-	if (object != NULL) return shade(ray, *object, hit);
+	if (object != NULL) {
+		// The same fog as in composite.frag, for the way from the camera to the ice and from there to the object
+		glm::vec3 fogColor(0.015f, 0.031f, 0.063f);
+		float distance = glm::length(position - eye_center) + hit.distance;
+		float visibility = glm::exp(-glm::pow(fogDensity * distance, 4.0f));
+		return glm::mix(fogColor, shade(ray, *object, hit), visibility);
+	}
 
 	// No intersection, so the ray ends in the sky. The formula is from skybox.frag
 	ray.origin = glm::vec3(0.0f);
